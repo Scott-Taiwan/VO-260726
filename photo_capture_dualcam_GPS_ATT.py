@@ -26,27 +26,57 @@ or MOUNT_STATUS) those are logged too, in photo_log.csv only -- passively read,
 nothing is sent to the gimbal. The body angular rates (deg/s) are also logged,
 so a shot taken during a fast turn can be recognised afterwards.
 
+TIMING (no time difference between photo and GPS / attitude): at 57600 baud the
+MAVLink link is almost full, so messages arrive in bursts 50-150 ms after the
+Pixhawk produced them -- "the latest received value" belonged to an EARLIER
+moment than the shot. So every ATTITUDE / GLOBAL_POSITION_INT is kept with its
+Pixhawk time stamp (time_boot_ms); each camera's grab time is mapped onto the
+Pixhawk clock (offset = minimum receive delay over the last 20 s, so congestion
+does not shift it), the program waits (<= 0.35 s) for the first sample AFTER the
+shot, and interpolates between the samples just before and just after it.
+Console / photo_log.csv: att_dt / gps_dt = 0 ms and att_interp / gps_interp = 1
+when interpolated; shot_time_boot_ms = the shot time on the Pixhawk clock.
+--camera-latency-ms (default 0, uncalibrated) moves the shot time earlier to
+allow for the camera pipeline delay before cap.read() returns.
+
 Startup: connects to the Pixhawk and waits up to --gps-wait-s (default 30) for
 a first GPS fix. No Pixhawk or no fix -> it stops, unless --allow-nogps is
 given (then files are named ..._nogps). An attitude message normally arrives
 within a second of connecting; if none arrives, names get _noatt.
 
 Output: photo_obtained/<yyyymmdd_hhmmss>_photo_dualcam_GPS_ATT_cam<1|0|both>/
-    PHOTO_<yyyymmddhhmmss>_<nn>_cam<0|1>_<lat>_<lon>_<relalt>m_R<roll>_P<pitch>_Y<yaw>.png
-        e.g. PHOTO_20261204101530_01_cam1_25.0874717_121.6001959_60.25m_R+1.2_P-3.4_Y123.4.png
+    PHOTO_<yyyymmddhhmmss>_<nn>_cam<0|1>_<lat>_<lon>_<relalt>m_R<roll>_P<pitch>_Y<yaw>_GR<groll>_GP<gpitch>_GY<gyaw>.png
+        e.g. PHOTO_20261204101530_01_cam1_25.0874717_121.6001959_60.25m_R+1.2_P-3.4_Y123.4_GR-1.2_GP+3.4_GY+0.0.png
         (the first fields are exactly as in photo_capture_dualcam_GPS.py, so
          existing parsers that read shot/lat/lon/height by position still work)
+        R/P/Y    = BODY (airframe) roll / pitch / yaw
+        GR/GP/GY = GIMBAL roll / pitch / yaw as the Pixhawk reports it
+                   (GIMBAL_DEVICE_ATTITUDE_STATUS, or MOUNT_STATUS). There is only
+                   one gimbal, so EVERY camera's name gets the same gimbal angles --
+                   the analysis decides which camera actually sits on the gimbal.
     ..._nogps_...     no GPS fix has been received yet (only with --allow-nogps)
     ..._stale_...     the latest GPS fix is older than 2 s (link problem)
     ..._noatt.png     no ATTITUDE message received yet
-    ..._attstale.png  appended when the latest attitude is older than 0.5 s
+    ..._attstale_...  the attitude is more than 0.5 s away from the shot time
+    ..._nogim.png     the Pixhawk reports no gimbal attitude
+    ..._gimstale.png  the gimbal attitude is more than 0.5 s away from the shot time
+    ..._glimR / _glimP / _glimRP  the gimbal ROLL / PITCH / both are AT their
+                      MNT1_* limit (within 0.3 deg): the gimbal could not
+                      compensate any further, so the camera is tilted by
+                      body + gimbal != 0. The limits are read from the Pixhawk
+                      (MNT1_ROLL_MIN/MAX, MNT1_PITCH_MIN/MAX) at startup and
+                      written to run_args.txt; photo_log.csv: gimbal_at_limit.
+                      Only correct if those parameters match what the gimbal can
+                      physically reach.
     photo_log.csv     one row per photo: shot, cam, time, file, dt_s,
                       gps_fresh, lat, lon, alt_msl_m, rel_alt_m, gps_age_s,
                       heading_deg, fix_type, satellites,
                       roll_deg, pitch_deg, yaw_deg, att_age_s,
                       rollspeed_dps, pitchspeed_dps, yawspeed_dps, att_time_boot_ms,
                       gimbal_src, gimbal_roll_deg, gimbal_pitch_deg, gimbal_yaw_deg,
-                      gimbal_age_s, gimbal_flags
+                      gimbal_age_s, gimbal_flags,
+                      shot_time_boot_ms, att_interp, gps_interp, att_bracket_ms,
+                      gimbal_interp, gimbal_at_limit
     run_args.txt      the exact settings of this run
 
 THIS SCRIPT DOES NOT WRITE PARAMETERS TO THE PIXHAWK. It only requests data
@@ -60,6 +90,7 @@ Usage:
     python3 photo_capture_dualcam_GPS_ATT.py --att-hz 50         # faster attitude stream
     python3 photo_capture_dualcam_GPS_ATT.py --allow-nogps       # keep shooting without GPS
 """
+import collections
 import math
 import argparse
 import csv
@@ -80,7 +111,8 @@ from vo_capture_nopx import SENSOR_EXPOSURE_MIN_MS, SENSOR_EXPOSURE_MAX_MS  # no
 from photo_capture_nopx import open_camera  # noqa: E402  (sets tnr-mode)
 
 GPS_STALE_S = 2.0  # older than this -> file name gets _stale, csv gps_fresh = 0
-ATT_STALE_S = 0.5  # older than this -> file name gets _attstale
+ATT_STALE_S = 0.5
+GIM_LIMIT_TOL_DEG = 0.3   # gimbal angle within this of an MNT1_* limit -> "at limit"  # older than this -> file name gets _attstale
 
 
 def quat_to_euler_deg(w, x, y, z):
@@ -92,20 +124,56 @@ def quat_to_euler_deg(w, x, y, z):
 
 
 class GpsReader:
-    """Background MAVLink reader keeping only the latest position / heading / GPS status,
-    body attitude (ATTITUDE) and, if the gimbal reports it, the gimbal attitude."""
+    """Background MAVLink reader.
+
+    Keeps the latest GPS status / gimbal attitude, and a ~10 s HISTORY of body
+    attitude (ATTITUDE) and position (GLOBAL_POSITION_INT), each stamped with the
+    Pixhawk's own clock (time_boot_ms).
+
+    Why the history: at 57600 baud the link is almost full, so messages arrive in
+    bursts and the RECEIVE time can lag the moment the Pixhawk produced them by
+    50-150 ms. sample_at() instead maps the shot's Jetson time onto the Pixhawk
+    clock and interpolates between the two samples just before and just after
+    that moment, so the attitude / position belong to the shot time itself.
+
+    Clock mapping: offset = jetson_time - pixhawk_time, taken as the MINIMUM over
+    the last few seconds (the packets that arrived with the least delay), so link
+    congestion does not shift it; it follows slow clock drift because the window
+    slides. A Pixhawk reboot (time_boot_ms jumps back) clears the history.
+    """
+
+    HIST_S = 10.0          # how much history to keep
+    OFFSET_WINDOW_S = 20.0  # window for the minimum-delay clock offset
 
     def __init__(self, conn):
         self._conn = conn
         self._lock = threading.Lock()
-        self._pos = self._pos_t = None      # (lat, lon, alt_msl_m, rel_alt_m)
+        self._pos = self._pos_t = None      # latest (lat, lon, alt_msl_m, rel_alt_m), receive time
         self._hdg = None                    # degrees, from GLOBAL_POSITION_INT.hdg
         self._fix = self._sats = None       # from GPS_RAW_INT
-        self._att = self._att_t = None      # dict from ATTITUDE (degrees, deg/s)
+        self._att = self._att_t = None      # latest dict from ATTITUDE (degrees, deg/s)
         self._gim = self._gim_t = None      # dict from GIMBAL_DEVICE_ATTITUDE_STATUS / MOUNT_STATUS
+        self._att_hist = collections.deque()   # (pixhawk_s, att dict)
+        self._pos_hist = collections.deque()   # (pixhawk_s, (lat, lon, alt, rel_alt), hdg)
+        self._gim_hist = collections.deque()   # (pixhawk_s, gimbal dict) -- GIMBAL_DEVICE only (it is time-stamped)
+        self._offs = collections.deque()       # (jetson_s, jetson_s - pixhawk_s)
+        self._offset = None
+        self._last_tb = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name='mavlink-gps', daemon=True)
         self._thread.start()
+
+    def _clock(self, now, tb):
+        """Update the Pixhawk->Jetson clock mapping with one stamped message (lock held)."""
+        if self._last_tb is not None and tb < self._last_tb - 1.0:   # Pixhawk rebooted
+            self._att_hist.clear(); self._pos_hist.clear(); self._gim_hist.clear()
+            self._offs.clear(); self._offset = None
+        self._last_tb = tb if self._last_tb is None else max(self._last_tb, tb)
+        d = now - tb
+        self._offs.append((now, d))
+        while self._offs and self._offs[0][0] < now - self.OFFSET_WINDOW_S:
+            self._offs.popleft()
+        self._offset = min(x[1] for x in self._offs)
 
     def _run(self):
         types = ['GLOBAL_POSITION_INT', 'GPS_RAW_INT', 'ATTITUDE', 'GIMBAL_DEVICE_ATTITUDE_STATUS', 'MOUNT_STATUS']
@@ -124,12 +192,19 @@ class GpsReader:
                 if mtype == 'GLOBAL_POSITION_INT':
                     if msg.lat == 0 and msg.lon == 0:   # EKF has no position yet
                         continue
+                    tb = msg.time_boot_ms / 1000.0
+                    self._clock(now, tb)
                     self._pos = (msg.lat / 1e7, msg.lon / 1e7, msg.alt / 1000.0, msg.relative_alt / 1000.0)
                     self._pos_t = now
                     self._hdg = None if msg.hdg == 65535 else msg.hdg / 100.0
+                    self._pos_hist.append((tb, self._pos, self._hdg))
+                    while self._pos_hist and self._pos_hist[0][0] < tb - self.HIST_S:
+                        self._pos_hist.popleft()
                 elif mtype == 'GPS_RAW_INT':
                     self._fix, self._sats = msg.fix_type, msg.satellites_visible
                 elif mtype == 'ATTITUDE':
+                    tb = msg.time_boot_ms / 1000.0
+                    self._clock(now, tb)
                     self._att = {'roll': math.degrees(msg.roll), 'pitch': math.degrees(msg.pitch),
                                  'yaw': math.degrees(msg.yaw) % 360.0,
                                  'rollspeed': math.degrees(msg.rollspeed),
@@ -137,10 +212,21 @@ class GpsReader:
                                  'yawspeed': math.degrees(msg.yawspeed),
                                  'time_boot_ms': msg.time_boot_ms}
                     self._att_t = now
+                    self._att_hist.append((tb, self._att))
+                    while self._att_hist and self._att_hist[0][0] < tb - self.HIST_S:
+                        self._att_hist.popleft()
                 elif mtype == 'GIMBAL_DEVICE_ATTITUDE_STATUS':
                     r, p, y = quat_to_euler_deg(*msg.q)
                     self._gim = {'src': 'GIMBAL_DEVICE', 'roll': r, 'pitch': p, 'yaw': y, 'flags': msg.flags}
                     self._gim_t = now
+                    # Sent by the autopilot itself (same time_boot_ms clock as ATTITUDE, checked
+                    # 2026-12-04), so it shares the clock mapping and can be interpolated too.
+                    if msg.time_boot_ms:
+                        tb = msg.time_boot_ms / 1000.0
+                        self._clock(now, tb)
+                        self._gim_hist.append((tb, self._gim))
+                        while self._gim_hist and self._gim_hist[0][0] < tb - self.HIST_S:
+                            self._gim_hist.popleft()
                 elif mtype == 'MOUNT_STATUS':
                     # pointing_a = pitch, pointing_b = roll, pointing_c = yaw (centidegrees)
                     self._gim = {'src': 'MOUNT_STATUS', 'roll': msg.pointing_b / 100.0,
@@ -148,12 +234,101 @@ class GpsReader:
                     self._gim_t = now
 
     def snapshot(self):
+        """Latest values (used for the startup checks)."""
         now = time.time()
         with self._lock:
             return {'pos': self._pos, 'age': None if self._pos_t is None else now - self._pos_t,
                     'hdg': self._hdg, 'fix': self._fix, 'sats': self._sats,
                     'att': self._att, 'att_age': None if self._att_t is None else now - self._att_t,
                     'gim': self._gim, 'gim_age': None if self._gim_t is None else now - self._gim_t}
+
+    @staticmethod
+    def _bracket(hist, t):
+        """(sample_before, sample_after) around pixhawk time t; either may be None."""
+        before = after = None
+        for item in reversed(hist):
+            if item[0] >= t:
+                after = item
+            else:
+                before = item
+                break
+        return before, after
+
+    @staticmethod
+    def _lerp_angle(a0, a1, f):
+        d = ((a1 - a0 + 180.0) % 360.0) - 180.0
+        return (a0 + f * d) % 360.0
+
+    def sample_at(self, t_shot, wait_s=0.5):
+        """State AT jetson time t_shot: attitude and position interpolated between the
+        Pixhawk samples just before and just after that moment.
+
+        Waits (up to wait_s) for the first sample AFTER the shot to arrive, because of
+        the link delay. Returned 'att_age' / 'age' = |attitude/position time - shot
+        time| in seconds: 0.000 when interpolated, otherwise the distance to the
+        nearest sample (e.g. the link stalled). 'att_interp' / 'gps_interp' say which.
+        """
+        deadline = time.time() + wait_s
+        while True:
+            with self._lock:
+                offset = self._offset
+                t_b = None if offset is None else t_shot - offset
+                att_ok = (not self._att_hist) or (t_b is not None and self._att_hist[-1][0] >= t_b)
+                pos_ok = (not self._pos_hist) or (t_b is not None and self._pos_hist[-1][0] >= t_b)
+                gim_ok = (not self._gim_hist) or (t_b is not None and self._gim_hist[-1][0] >= t_b)
+                if (att_ok and pos_ok and gim_ok) or time.time() >= deadline:
+                    att_hist, pos_hist, gim_hist = list(self._att_hist), list(self._pos_hist), list(self._gim_hist)
+                    out = {'hdg': self._hdg, 'fix': self._fix, 'sats': self._sats, 'gim': self._gim,
+                           'gim_age': None if self._gim_t is None else abs(t_shot - self._gim_t)}
+                    break
+            time.sleep(0.003)
+
+        out.update({'att': None, 'att_age': None, 'att_interp': False, 'att_bracket_ms': None,
+                    'pos': None, 'age': None, 'gps_interp': False, 'shot_time_boot_ms': None,
+                    'gim_interp': False})
+        if t_b is None:
+            return out
+        out['shot_time_boot_ms'] = int(round(t_b * 1000))
+
+        # ── attitude ──
+        b, a = self._bracket(att_hist, t_b)
+        if b and a and a[0] > b[0]:
+            f = (t_b - b[0]) / (a[0] - b[0])
+            att = {k: b[1][k] + f * (a[1][k] - b[1][k])
+                   for k in ('roll', 'pitch', 'rollspeed', 'pitchspeed', 'yawspeed')}
+            att['yaw'] = self._lerp_angle(b[1]['yaw'], a[1]['yaw'], f)
+            att['time_boot_ms'] = out['shot_time_boot_ms']
+            out.update(att=att, att_age=0.0, att_interp=True, att_bracket_ms=(a[0] - b[0]) * 1000)
+        elif b or a:
+            n = b or a
+            out.update(att=dict(n[1]), att_age=abs(t_b - n[0]))
+
+        # ── position ──
+        b, a = self._bracket(pos_hist, t_b)
+        if b and a and a[0] > b[0]:
+            f = (t_b - b[0]) / (a[0] - b[0])
+            out['pos'] = tuple(b[1][i] + f * (a[1][i] - b[1][i]) for i in range(4))
+            if b[2] is not None and a[2] is not None:
+                out['hdg'] = self._lerp_angle(b[2], a[2], f)
+            out.update(age=0.0, gps_interp=True)
+        elif b or a:
+            n = b or a
+            out.update(pos=n[1], hdg=n[2], age=abs(t_b - n[0]))
+
+        # ── gimbal (GIMBAL_DEVICE is time-stamped; MOUNT_STATUS is not -> latest value) ──
+        b, a = self._bracket(gim_hist, t_b)
+        if b and a and a[0] > b[0]:
+            f = (t_b - b[0]) / (a[0] - b[0])
+            g = dict(b[1])
+            g['roll'] = b[1]['roll'] + f * (a[1]['roll'] - b[1]['roll'])
+            g['pitch'] = b[1]['pitch'] + f * (a[1]['pitch'] - b[1]['pitch'])
+            y = self._lerp_angle(b[1]['yaw'], a[1]['yaw'], f)
+            g['yaw'] = y - 360.0 if y > 180.0 else y
+            out.update(gim=g, gim_age=0.0, gim_interp=True)
+        elif (b or a) and out['gim'] is not None and out['gim'].get('src') == 'GIMBAL_DEVICE':
+            n = b or a
+            out.update(gim=dict(n[1]), gim_age=abs(t_b - n[0]))
+        return out
 
     def stop(self):
         self._stop.set()
@@ -193,6 +368,44 @@ def connect_pixhawk(port, baud, gps_hz, att_hz):
     return conn
 
 
+def read_mount_limits(conn, timeout_s=2.0):
+    """Read MNT1_ROLL_MIN/MAX and MNT1_PITCH_MIN/MAX from the Pixhawk (read-only).
+    Must run BEFORE GpsReader starts (it would swallow the PARAM_VALUE replies).
+    Returns {'roll': (min, max), 'pitch': (min, max)}; an axis is missing if not readable."""
+    names = ['MNT1_ROLL_MIN', 'MNT1_ROLL_MAX', 'MNT1_PITCH_MIN', 'MNT1_PITCH_MAX']
+    got = {}
+    for n in names:
+        for _ in range(3):
+            conn.mav.param_request_read_send(conn.target_system, conn.target_component, n.encode(), -1)
+            t_end = time.time() + timeout_s
+            while time.time() < t_end:
+                m = conn.recv_match(type='PARAM_VALUE', blocking=True, timeout=0.5)
+                if m is not None and m.param_id.strip('\x00') == n:
+                    got[n] = float(m.param_value)
+                    break
+            if n in got:
+                break
+    lim = {}
+    if 'MNT1_ROLL_MIN' in got and 'MNT1_ROLL_MAX' in got:
+        lim['roll'] = (got['MNT1_ROLL_MIN'], got['MNT1_ROLL_MAX'])
+    if 'MNT1_PITCH_MIN' in got and 'MNT1_PITCH_MAX' in got:
+        lim['pitch'] = (got['MNT1_PITCH_MIN'], got['MNT1_PITCH_MAX'])
+    return lim
+
+
+def gimbal_limit_flag(gim, limits):
+    """'R', 'P', 'RP' or '' -- which gimbal axes sit at (or beyond) their MNT1_* limit."""
+    if not gim or not limits:
+        return ''
+    flag = ''
+    for axis, key in (('R', 'roll'), ('P', 'pitch')):
+        if key in limits and gim.get(key) is not None:
+            lo, hi = limits[key]
+            if gim[key] <= lo + GIM_LIMIT_TOL_DEG or gim[key] >= hi - GIM_LIMIT_TOL_DEG:
+                flag += axis
+    return flag
+
+
 def gps_name_part(s):
     """File-name suffix for one GPS snapshot, and whether it is fresh."""
     pos, age = s['pos'], s['age']
@@ -203,14 +416,37 @@ def gps_name_part(s):
     return (part if fresh else part + '_stale'), fresh
 
 
+def _a1(v, signed=True):
+    """Angle with 1 decimal for file names; never '-0.0' (rounds first, then +0.0 drops the sign of zero)."""
+    v = round(v, 1) + 0.0
+    if not signed:                      # 0-360 heading: 359.97 -> 0.0, not 360.0
+        v = (v % 360.0) + 0.0
+    return f"{v:+.1f}" if signed else f"{v:.1f}"
+
+
 def att_name_part(s):
     """File-name suffix for the body attitude: R<roll>_P<pitch>_Y<yaw> (degrees), and whether it is fresh."""
     att, age = s.get('att'), s.get('att_age')
     if att is None:
         return 'noatt', False
-    part = f"R{att['roll']:+.1f}_P{att['pitch']:+.1f}_Y{att['yaw']:.1f}"
-    fresh = age <= ATT_STALE_S
+    part = f"R{_a1(att['roll'])}_P{_a1(att['pitch'])}_Y{_a1(att['yaw'] % 360.0, signed=False)}"
+    fresh = age is not None and abs(age) <= ATT_STALE_S
     return (part if fresh else part + '_attstale'), fresh
+
+
+def gim_name_part(s, limits=None):
+    """File-name suffix for the gimbal attitude: GR<roll>_GP<pitch>_GY<yaw> (degrees), and whether it is fresh."""
+    gim, age = s.get('gim'), s.get('gim_age')
+    if gim is None:
+        return 'nogim', False
+    part = f"GR{_a1(gim['roll'])}_GP{_a1(gim['pitch'])}_GY{_a1(gim['yaw'])}"
+    fresh = age is not None and abs(age) <= ATT_STALE_S
+    if not fresh:
+        part += '_gimstale'
+    flag = gimbal_limit_flag(gim, limits)
+    if flag:
+        part += '_glim' + flag
+    return part, fresh
 
 
 def fmt(v, spec):
@@ -249,6 +485,10 @@ def main():
                      help='ATTITUDE (roll/pitch/yaw) rate requested from the Pixhawk (default 20)')
     gps.add_argument('--gps-wait-s', type=float, default=30.0,
                      help='seconds to wait for the first GPS fix before giving up (default 30)')
+    gps.add_argument('--camera-latency-ms', type=float, default=0.0,
+                     help='how long before cap.read() returns the frame was really exposed; the shot '
+                          'time used for the GPS/attitude interpolation is (read time - this). '
+                          'Uncalibrated (default 0)')
     gps.add_argument('--allow-nogps', action='store_true',
                      help='keep shooting even without Pixhawk / GPS fix (files named ..._nogps)')
     args = ap.parse_args()
@@ -269,6 +509,7 @@ def main():
 
     # ── Pixhawk first: no point opening the cameras if there is no GPS ──
     reader = None
+    mount_limits = {}
     conn = connect_pixhawk(args.port, args.baud, args.gps_hz, args.att_hz)
     if conn is None:
         if not args.allow_nogps:
@@ -276,6 +517,12 @@ def main():
                              "or add --allow-nogps to shoot without GPS.")
         print("WARNING: no Pixhawk -- shooting WITHOUT GPS (files named ..._nogps).")
     else:
+        mount_limits = read_mount_limits(conn)
+        if mount_limits:
+            print("Gimbal limits (MNT1_*): " + "  ".join(
+                f"{k} {v[0]:+.0f}..{v[1]:+.0f} deg" for k, v in mount_limits.items()))
+        else:
+            print("WARNING: could not read the MNT1_* gimbal limits -- no _glim markers will be written.")
         reader = GpsReader(conn)
         print(f"Waiting up to {args.gps_wait_s:.0f}s for a GPS fix ...", flush=True)
         t_end = time.time() + args.gps_wait_s
@@ -293,6 +540,12 @@ def main():
             p = s['pos']
             print(f"GPS OK: {p[0]:.7f}, {p[1]:.7f}  alt_msl={p[2]:.1f}m  relative_alt={p[3]:.2f}m  "
                   f"fix_type={s['fix']}  satellites={s['sats']}")
+        # The first ATTITUDE / gimbal message can arrive a moment after the first GPS
+        # position -- give them up to 3 s before reporting them as missing.
+        t_end = time.time() + 3.0
+        while time.time() < t_end and (reader.snapshot()['att'] is None or reader.snapshot()['gim'] is None):
+            time.sleep(0.1)
+        s = reader.snapshot()
         a = s['att']
         if a is None:
             print("WARNING: no ATTITUDE message from the Pixhawk yet -- photos are named ..._noatt until one arrives.")
@@ -310,6 +563,7 @@ def main():
         f.write(f"command: {' '.join(sys.argv)}\n")
         for k, v in sorted(vars(args).items()):
             f.write(f"{k}: {v}\n")
+        f.write(f"gimbal_limits_from_pixhawk: {mount_limits if mount_limits else 'not read'}\n")
 
     caps = {}  # sensor_id -> VideoCapture
     try:
@@ -335,10 +589,12 @@ def main():
 
     n_saved = 0
     n_save_failures = 0
-    n_stale = n_nogps = n_att_bad = 0
+    n_stale = n_nogps = n_att_bad = n_glim = 0
     csv_path = os.path.join(out_dir, 'photo_log.csv')
     empty = {'pos': None, 'age': None, 'hdg': None, 'fix': None, 'sats': None,
-             'att': None, 'att_age': None, 'gim': None, 'gim_age': None}
+             'att': None, 'att_age': None, 'gim': None, 'gim_age': None,
+             'shot_time_boot_ms': None, 'att_interp': False, 'gps_interp': False, 'att_bracket_ms': None,
+             'gim_interp': False}
     try:
         if args.self_check:
             for sid, cap in caps.items():
@@ -354,16 +610,23 @@ def main():
                         'roll_deg', 'pitch_deg', 'yaw_deg', 'att_age_s',
                         'rollspeed_dps', 'pitchspeed_dps', 'yawspeed_dps', 'att_time_boot_ms',
                         'gimbal_src', 'gimbal_roll_deg', 'gimbal_pitch_deg', 'gimbal_yaw_deg',
-                        'gimbal_age_s', 'gimbal_flags'])
+                        'gimbal_age_s', 'gimbal_flags',
+                        'shot_time_boot_ms', 'att_interp', 'gps_interp', 'att_bracket_ms', 'gimbal_interp',
+                        'gimbal_at_limit'])
             prev_time = None
             fails_in_row = 0
             while n_saved < args.shots:
                 t0 = time.time()
                 # Grab every camera first, back-to-back, then save -- keeps
                 # a "both" pair as close in time as possible.
-                frames = {sid: capture_gray(cap)[0] for sid, cap in caps.items()}
-                # GPS + attitude snapshot right after the grab = state at the moment of the shot.
-                s = reader.snapshot() if reader else empty
+                frames, t_grab = {}, {}
+                for sid, cap in caps.items():
+                    frames[sid] = capture_gray(cap)[0]
+                    t_grab[sid] = time.time() - args.camera_latency_ms / 1000.0
+                # GPS + attitude interpolated to each camera's own shot time (Pixhawk clock),
+                # so link delay does not put the values of an earlier moment in the name.
+                states = {sid: (reader.sample_at(t_grab[sid]) if reader else empty) for sid in caps}
+                s = states[next(iter(caps))]
                 ts = datetime.now()
                 bad = [sid for sid, f in frames.items() if f is None]
                 if bad:
@@ -385,7 +648,14 @@ def main():
 
                 saved_names = []
                 for sid, frame in frames.items():
-                    fname = f"PHOTO_{ts.strftime('%Y%m%d%H%M%S')}_{shot:02d}_cam{sid}_{gps_part}_{att_part}.png"
+                    s = states[sid]
+                    gps_part, fresh = gps_name_part(s)
+                    att_part, att_fresh = att_name_part(s)
+                    gim_part, gim_fresh = gim_name_part(s, mount_limits)
+                    glim = gimbal_limit_flag(s.get('gim'), mount_limits)
+                    pos, att, gim = s['pos'], s['att'] or {}, s['gim'] or {}
+                    fname = (f"PHOTO_{ts.strftime('%Y%m%d%H%M%S')}_{shot:02d}_cam{sid}_{gps_part}_{att_part}"
+                             f"_{gim_part}.png")
                     if cv2.imwrite(os.path.join(out_dir, fname), frame):
                         saved_names.append(fname)
                         w.writerow([shot, sid, ts.isoformat(timespec='milliseconds'), fname, f"{dt_s:.2f}",
@@ -402,7 +672,11 @@ def main():
                                     fmt(att.get('yawspeed'), '.2f'), att.get('time_boot_ms', ''),
                                     gim.get('src', ''), fmt(gim.get('roll'), '.2f'),
                                     fmt(gim.get('pitch'), '.2f'), fmt(gim.get('yaw'), '.2f'),
-                                    fmt(s['gim_age'], '.3f'), gim.get('flags', '')])
+                                    fmt(s['gim_age'], '.3f'), gim.get('flags', ''),
+                                    s.get('shot_time_boot_ms', '') if s.get('shot_time_boot_ms') is not None else '',
+                                    int(bool(s.get('att_interp'))), int(bool(s.get('gps_interp'))),
+                                    fmt(s.get('att_bracket_ms'), '.0f'), int(bool(s.get('gim_interp'))),
+                                    glim])
                     else:
                         n_save_failures += 1
                         print(f"WARNING: failed to save {fname}")
@@ -417,11 +691,19 @@ def main():
                 if not att_fresh:
                     n_att_bad += 1
                 gps_txt = ('NO GPS' if pos is None else
-                           f"rel_alt={pos[3]:.2f}m  gps_age={s['age']:.2f}s" + ('' if fresh else '  STALE!'))
+                           f"rel_alt={pos[3]:.2f}m  gps_dt={s['age'] * 1000:.0f}ms" +
+                           (' (interp)' if s.get('gps_interp') else '') + ('' if fresh else '  STALE!'))
                 att_txt = ('NO ATT' if not att else
-                           f"yawrate={att['yawspeed']:+.0f}dps  att_age={s['att_age']:.2f}s" +
+                           f"yawrate={att['yawspeed']:+.0f}dps  att_dt={s['att_age'] * 1000:.0f}ms" +
+                           (' (interp)' if s.get('att_interp') else '') +
                            ('' if att_fresh else '  ATT STALE!'))
-                print(f"[{shot:2d}/{args.shots}] {'  '.join(saved_names)}  {gps_txt}  {att_txt}")
+                gim_txt = ('NO GIMBAL' if not gim else
+                           f"gim_dt={s['gim_age'] * 1000:.0f}ms" + (' (interp)' if s.get('gim_interp') else '') +
+                           ('' if gim_fresh else '  GIMBAL STALE!') +
+                           (f"  GIMBAL AT LIMIT ({glim})" if glim else ''))
+                if glim:
+                    n_glim += 1
+                print(f"[{shot:2d}/{args.shots}] {'  '.join(saved_names)}  {gps_txt}  {att_txt}  {gim_txt}")
 
                 prev_time = t0
                 if n_saved < args.shots:
@@ -438,6 +720,9 @@ def main():
     if n_nogps or n_stale:
         print(f"WARNING: {n_nogps} shot(s) without GPS, {n_stale} shot(s) with a STALE (>{GPS_STALE_S:.0f}s) "
               f"GPS position -- see photo_log.csv")
+    if n_glim:
+        print(f"NOTE: {n_glim} shot(s) with the gimbal AT its MNT1_* limit (_glim in the name) -- the camera "
+              f"was not level in those; camera tilt = body + gimbal angle")
     if n_att_bad:
         print(f"WARNING: {n_att_bad} shot(s) without a fresh (<{ATT_STALE_S}s) attitude -- see photo_log.csv")
     if n_save_failures:
