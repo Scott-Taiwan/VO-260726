@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>拍照程式流程圖</title>
+<style>
+  @page { size: A4; margin: 12mm 13mm 12mm 13mm; }
+  :root {
+    --navy: #1f3a5a; --ink: #1d2733; --muted: #6b7684;
+    --blue-bg: #eaf1fb; --blue-bd: #5b86c4;
+    --yel-bg: #fff6dc; --yel-bd: #d7a928;
+    --red-bg: #fdecec; --red-bd: #d76a6a;
+    --org-bg: #fff4e0; --org-bd: #e0a24a;
+    --grn-bg: #eaf6ec; --grn-bd: #5aa36a;
+    --pur-bg: #f1edf9; --pur-bd: #8a72c0;
+    --new: #c2410c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: #fff;
+         font-family: "Noto Sans CJK TC", "Noto Sans", sans-serif; font-size: 9.1pt; line-height: 1.32; }
+  code, .mono { font-family: "DejaVu Sans Mono", "Noto Sans Mono CJK TC", monospace; font-size: 8.2pt; }
+  code { background: #eef1f5; border-radius: 3px; padding: 0 3px; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  h1 { font-size: 16pt; color: var(--navy); margin: 0 0 3px 0; }
+  h2 { font-size: 11.5pt; color: var(--navy); margin: 9px 0 5px 0; border-left: 4px solid var(--navy); padding-left: 6px; }
+  .sub { color: var(--muted); font-size: 8.8pt; margin: 0 0 7px 0; }
+  .legend span { display: inline-block; border-radius: 4px; padding: 0 6px; margin-right: 5px; font-size: 8pt; border: 1px solid; }
+  .new { color: var(--new); font-weight: 700; font-size: 7.8pt; border: 1px solid var(--new); border-radius: 3px; padding: 0 3px; margin-left: 3px; vertical-align: 1px; }
+  .bar { background: var(--navy); color: #fff; text-align: center; border-radius: 12px; padding: 3px; font-weight: 700; }
+  .box { border: 1.4px solid; border-radius: 6px; padding: 3px 8px; }
+  .proc { background: var(--blue-bg); border-color: var(--blue-bd); }
+  .dec  { background: var(--yel-bg); border-color: var(--yel-bd); }
+  .err  { background: var(--red-bg); border-color: var(--red-bd); }
+  .warn { background: var(--org-bg); border-color: var(--org-bd); }
+  .out  { background: var(--grn-bg); border-color: var(--grn-bd); }
+  .bg   { background: var(--pur-bg); border-color: var(--pur-bd); }
+  .opt  { border-style: dashed; }
+  .hl   { box-shadow: 0 0 0 1.6px var(--new) inset; }
+  .fn { color: var(--muted); font-size: 7.8pt; font-family: "DejaVu Sans Mono", monospace; }
+  .arrow { text-align: center; color: #8a94a3; font-size: 7pt; line-height: 1.0; margin: 0; }
+  .arrow.yes::after { content: " 是"; color: #2f8a46; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .row .main { flex: 0 0 62%; }
+  .row .lab { flex: 0 0 22px; text-align: center; font-size: 8pt; color: #b33; font-weight: 700; line-height: 1; }
+  .row .side { flex: 1; font-size: 8.4pt; }
+  .dec b::before { content: "◆ "; color: var(--yel-bd); }
+  .note { border-left: 4px solid var(--yel-bd); background: #fffaea; padding: 4px 8px; margin: 6px 0; font-size: 8.6pt; }
+  .note.red { border-left-color: var(--new); background: #fff1ea; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.4pt; }
+  th { background: var(--navy); color: #fff; text-align: left; padding: 3px 6px; font-weight: 700; }
+  td { border: 1px solid #d5dbe3; padding: 3px 6px; vertical-align: top; }
+  .two { display: flex; gap: 12px; }
+  .two > .l { flex: 0 0 57%; }
+  .two > .r { flex: 1; }
+  .loop { border: 2px dashed var(--blue-bd); border-radius: 10px; padding: 7px 7px 6px 7px; position: relative; }
+  .loop .tag { position: absolute; top: -9px; left: 10px; background: #fff; color: var(--blue-bd); font-size: 8pt; padding: 0 4px; font-weight: 700; }
+  .bgthread { border: 2px solid var(--pur-bd); border-radius: 10px; padding: 8px; background: #fbfaff; }
+  .msgtab td { border: none; padding: 1px 4px; }
+  .msgtab td:first-child { color: var(--pur-bd); font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; font-weight: 700; width: 34%; }
+  .fname { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 0; margin: 4px 0 2px 0; }
+  .seg { text-align: center; margin-right: 1px; flex-shrink: 0; }
+  .seg .v, .seg .k { white-space: nowrap; }
+  .seg .v { border: 1.3px solid; border-radius: 4px; padding: 1px 2px; font-family: "DejaVu Sans Mono", monospace; font-size: 6.3pt; background: #f4f5f7; border-color: #8a94a3; }
+  .seg .k { font-size: 6pt; color: var(--muted); }
+  .seg.g .v { background: var(--grn-bg); border-color: var(--grn-bd); }
+  .seg.y .v { background: var(--yel-bg); border-color: var(--yel-bd); }
+  .seg.p .v { background: var(--pur-bg); border-color: var(--pur-bd); }
+  .seg.r .v { background: var(--red-bg); border-color: var(--red-bd); }
+  .dash { font-size: 7pt; color: var(--muted); margin: 0 1px 9px 0; flex-shrink: 0; }
+  ul { margin: 3px 0 3px 18px; padding: 0; }
+  li { margin: 1px 0; }
+  .small { font-size: 8.2pt; }
+</style>
+</head>
+<body>
+
+<!-- ═════════════════ PAGE 1 ═════════════════ -->
+<div class="page">
+  <h1>photo_capture_dualcam_GPS_ATT.py 程式流程圖</h1>
+  <p class="sub">第 1 頁：主程式整體流程。第 2 頁是同時在背景運作的 Pixhawk 讀取執行緒，第 3 頁是拍照迴圈的細節，第 4 頁是輸出格式與啟動腳本。
+     標 <span class="new">更新</span> 的是 2026-12-04 的修改：GPS／姿態／雲台對齊到拍照那一刻、檔名加上雲台姿態、雲台到達限制標記。</p>
+  <div class="legend">
+    <span class="proc" style="border-color:var(--blue-bd)">處理步驟</span><span class="dec" style="border-color:var(--yel-bd)">◆ 判斷</span><span class="err" style="border-color:var(--red-bd)">錯誤結束</span><span class="warn" style="border-color:var(--org-bd)">警告後繼續</span><span class="out" style="border-color:var(--grn-bd)">輸出檔案</span><span class="bg" style="border-color:var(--pur-bd)">背景執行緒</span>
+  </div>
+  <div style="height:6px"></div>
+
+  <div class="bar">開始　main()</div><div class="arrow">▼</div>
+
+  <div class="box proc"><b>① 讀取參數</b>　拍照間隔、張數、相機（0 / 1 / both）、快門範圍、TNR、Pixhawk 連接埠、GPS 與姿態讀取頻率、等 GPS 秒數、相機延遲 <code>--camera-latency-ms</code><span class="new">更新</span><div class="fn">argparse</div></div>
+  <div class="arrow">▼</div>
+  <div class="row"><div class="main box dec"><b>參數合理嗎？</b>　gps-hz 0.5–50、att-hz 1–100、快門 MIN ≤ MAX、TNR 強度 −1–1</div><div class="lab">否<br>→</div><div class="side box err">印出錯誤，結束</div></div>
+  <div class="arrow yes">▼</div>
+
+  <div class="box proc"><b>② 連線 Pixhawk</b>　等待心跳訊號（最多 10 秒），並要求 Pixhawk 定期傳送：全部資料串流 4 Hz、位置 <code>GLOBAL_POSITION_INT</code>（--gps-hz，預設 10 Hz）、姿態 <code>ATTITUDE</code>（--att-hz，預設 20 Hz）<div class="fn">connect_pixhawk()</div></div>
+  <div class="arrow">▼</div>
+  <div class="row"><div class="main box dec"><b>有回應嗎？</b></div><div class="lab">否<br>→</div><div class="side box warn">有 --allow-nogps → 不用 GPS 繼續拍；沒有 → 錯誤結束</div></div>
+  <div class="arrow yes">▼</div>
+
+  <div class="box proc hl"><b>③ 讀取雲台角度限制</b><span class="new">新增</span>　<code>MNT1_ROLL_MIN/MAX</code>、<code>MNT1_PITCH_MIN/MAX</code>（<b>只讀取，不寫入</b>）。要在背景執行緒啟動<b>之前</b>讀，否則回覆會被背景執行緒收走。讀不到 → 警告，這次不加 <code>_glim</code> 標記<div class="fn">read_mount_limits()</div></div>
+  <div class="arrow">▼</div>
+  <div class="box bg"><b>④ 啟動背景讀取執行緒</b>（見第 2 頁）<div class="fn">GpsReader(conn)</div></div>
+  <div class="arrow">▼</div>
+  <div class="box proc"><b>⑤ 等待第一筆 GPS 位置</b>　每 0.2 秒查一次，最多 --gps-wait-s 秒（預設 30）</div>
+  <div class="arrow">▼</div>
+  <div class="row"><div class="main box dec"><b>收到 GPS 位置了嗎？</b></div><div class="lab">否<br>→</div><div class="side box warn">有 --allow-nogps → 檔名先標 nogps；沒有 → 錯誤結束</div></div>
+  <div class="arrow yes">▼</div>
+  <div class="box proc hl"><b>⑥ 等待第一筆姿態與雲台資料</b><span class="new">新增</span>　最多 3 秒。GPS 常比姿態早到，不等的話會誤報「沒有姿態」</div>
+  <div class="arrow">▼</div>
+  <div class="box proc"><b>⑦ 印出起飛前檢查</b>　GPS OK（位置、高度、衛星數）／<b>雲台角度限制</b><span class="new">新增</span>／ATTITUDE OK（roll、pitch、yaw）／雲台角度來源（GIMBAL_DEVICE、MOUNT_STATUS 或沒有回報）</div>
+  <div class="arrow">▼</div>
+  <div class="box out"><b>⑧ 建立輸出資料夾</b>　<code>photo_obtained/&lt;日期時間&gt;_photo_dualcam_GPS_ATT_cam&lt;1|0|both&gt;/</code>，並寫入 <code>run_args.txt</code>（本次所有參數 ＋ 讀到的雲台限制）</div>
+  <div class="arrow">▼</div>
+  <div class="box proc"><b>⑨ 開啟相機</b>　每顆相機設定快門範圍與 TNR，並試拍一張確認真的有畫面<div class="fn">open_camera() → capture_gray()</div></div>
+  <div class="arrow">▼</div>
+  <div class="row"><div class="main box dec"><b>試拍有畫面嗎？</b></div><div class="lab">否<br>→</div><div class="side box err">關閉相機與背景執行緒，提示執行 <code>sudo systemctl restart nvargus-daemon</code></div></div>
+  <div class="arrow yes">▼</div>
+  <div class="box proc opt"><b>⑩（選用）相機自我檢查</b>　加 --self-check 時才執行</div>
+  <div class="arrow">▼</div>
+  <div class="box out"><b>⑪ 建立 photo_log.csv</b>，寫入 <b>34</b> 個欄位的標題列<span class="new">更新</span>（原本 28 欄）</div>
+  <div class="arrow">▼</div>
+  <div class="box proc" style="border-width:2px"><b>⑫ 拍照迴圈</b>　重複直到拍滿 --shots 張，詳見第 3 頁<div class="fn" style="font-family:inherit">提前結束：按 Ctrl+C（或啟動腳本的 stop）、相機連續 3 次抓不到畫面</div></div>
+  <div class="arrow">▼</div>
+  <div class="box proc"><b>⑬ 收尾（一定會執行，finally）</b>　關閉所有相機、停止背景執行緒；接著<b>印出摘要</b>：成功張數、沒有 GPS / GPS 過期、姿態不新鮮、<b>雲台到達限制的張數</b><span class="new">新增</span>、儲存失敗的張數</div>
+  <div class="arrow">▼</div>
+  <div class="bar">結束</div>
+</div>
+
+<!-- ═════════════════ PAGE 2 ═════════════════ -->
+<div class="page">
+  <h1>第 2 頁：背景執行緒（持續接收 Pixhawk 資料）</h1>
+  <p class="sub">對應第 1 頁的步驟 ④。從連線成功開始，到程式結束前，它一直在背景運作，和主執行緒同時進行。</p>
+
+  <div class="bgthread">
+    <div style="color:var(--pur-bd);font-weight:700;margin-bottom:5px">背景執行緒　GpsReader._run()</div>
+    <div class="box bg" style="background:#fff">等待下一則 MAVLink 訊息<div class="small" style="color:var(--muted)">最多等 0.5 秒；讀取出錯只印出警告，不會中斷拍照</div><div class="fn">conn.recv_match()</div></div>
+    <div class="arrow">▼</div>
+    <div class="box dec"><b>依訊息種類處理</b></div>
+    <table class="msgtab" style="margin:3px 0">
+      <tr><td>GLOBAL_POSITION_INT</td><td>緯度、經度、海拔、<b>相對高度</b>、航向（經緯度都是 0 的跳過，表示還沒定位）＋ <b>Pixhawk 時間戳記</b> <span class="new">更新</span></td></tr>
+      <tr><td>GPS_RAW_INT</td><td>定位類型、衛星數</td></tr>
+      <tr><td>ATTITUDE</td><td><b>roll、pitch、yaw</b>（度，yaw 0–360°）、三軸角速度 ＋ <b>Pixhawk 時間戳記</b> <span class="new">更新</span></td></tr>
+      <tr><td>GIMBAL_DEVICE_<br>ATTITUDE_STATUS</td><td>雲台四元數 → roll / pitch / yaw，並記下旗標 ＋ <b>Pixhawk 時間戳記</b> <span class="new">更新</span>（實測和 ATTITUDE 同一個時鐘，只差 2–3 ms）<div class="fn">quat_to_euler_deg()</div></td></tr>
+      <tr><td>MOUNT_STATUS</td><td>雲台角度（百分之一度 ÷ 100）；沒有時間戳記，只能用最新一筆</td></tr>
+    </table>
+    <div class="arrow">▼</div>
+    <div class="box bg hl" style="background:#fff"><b>更新時鐘換算</b><span class="new">新增</span>　每則有時間戳記的訊息：差值 = 收到時的 Jetson 時間 − Pixhawk 時間。取<b>最近 20 秒內最小的差值</b>當換算值（傳輸最快、沒塞車的那幾筆），所以塞車不會影響換算。Pixhawk 重開機（時間倒退）→ 清空歷史重來<div class="fn">_clock()</div></div>
+    <div class="arrow">▼</div>
+    <div class="box bg hl" style="background:#fff"><b>存進歷史紀錄（最近 10 秒）</b><span class="new">更新</span>　姿態、位置、雲台各一份，每筆附 Pixhawk 時間；另外也保留「最新一筆」給啟動檢查用<div class="small" style="color:var(--muted)">用鎖（lock）保護，避免主執行緒讀到一半被改寫</div></div>
+    <div class="arrow">▼</div>
+    <div class="box bg" style="background:#fff;text-align:center">回到最上面，直到收到停止訊號</div>
+    <div class="box bg opt hl" style="margin-top:6px;background:#fff">◀ 主執行緒每拍一張，就對<b>每顆相機</b>呼叫 <code>sample_at(拍照時間)</code><span class="new">更新</span>（原本是 <code>snapshot()</code>），拿到<b>拍照那一刻</b>內插出來的位置、姿態、雲台（見第 3 頁）</div>
+  </div>
+
+  <div class="note" style="margin-top:9px"><b>為什麼要分兩個執行緒？</b><br>Pixhawk 每秒會送來一百多則訊息。如果在拍照時才去讀，會拿到排隊很久的舊資料；讓背景執行緒一直讀、存起來，拍照時就能馬上取用。</div>
+  <div class="note red"><b>為什麼要用 Pixhawk 的時間戳記？</b><span class="new">新增</span><br>57600 鮑率的序列線每秒約 134 則訊息，用掉約 95% 頻寬，所以資料會塞車、一批一批到達。「最新收到的那筆」其實是拍照前 <b>50–150 ms</b> 的值（實測平均 58 ms、最多 146 ms）。改用每筆資料上 Pixhawk 自己標的時間，再取拍照時間點前後兩筆內插，時間差變成 <b>0 ms</b>。</div>
+  <div class="note"><b>這支程式不會改 Pixhawk 的設定。</b>它只要求 Pixhawk 傳送資料（Pixhawk 重開機後就恢復），並<b>讀取</b> MNT1_* 雲台限制參數。雲台也只是被動讀取，不送任何指令。</div>
+
+  <h2>常用指令</h2>
+  <table>
+    <tr><th style="width:57%">指令</th><th>作用</th></tr>
+    <tr><td><code>./run_photo_capture_dualcam_GPS_ATT.sh --shots 5</code></td><td>地面試拍 5 張（每 2 秒一張）</td></tr>
+    <tr><td><code>./run_photo_capture_dualcam_GPS_ATT.sh --cam both --shots 300 --interval 1</code></td><td>兩顆相機、每秒一張、300 張（約 5 分鐘）</td></tr>
+    <tr><td><code>./run_photo_capture_dualcam_GPS_ATT.sh --cam 0</code></td><td>只接一顆相機時（不管插哪個插槽都是 0 號）</td></tr>
+    <tr><td><code>./run_photo_capture_dualcam_GPS_ATT.sh --allow-nogps</code></td><td>室內測試，沒有 GPS 也照樣拍</td></tr>
+    <tr><td><code>./run_photo_capture_dualcam_GPS_ATT.sh status</code> ／ <code>stop</code></td><td>查看狀態／提前停止</td></tr>
+    <tr><td><code>tail -f logs/photo_capture_dualcam_GPS_ATT_*.log</code></td><td>即時查看輸出</td></tr>
+  </table>
+</div>
+
+<!-- ═════════════════ PAGE 3 ═════════════════ -->
+<div class="page">
+  <h1>第 3 頁：拍照迴圈（每一張相片）</h1>
+  <p class="sub">對應第 1 頁的步驟 ⑫。每一圈拍一張（--cam both 時兩顆相機各一張），直到拍滿 --shots 張。</p>
+  <div class="two">
+    <div class="l">
+      <div class="loop"><span class="tag">重複：已存張數 &lt; --shots</span>
+        <div class="box proc"><b>① 記下這一圈的開始時間 t0</b></div>
+        <div class="arrow">▼</div>
+        <div class="box proc hl"><b>② 每顆相機抓一張畫面，並記下各自的拍照時間</b><span class="new">更新</span><div class="small" style="color:var(--muted)">拍照時間 = 抓完的時間 − --camera-latency-ms。先全部抓完再存檔，讓 both 模式的兩張盡量同一時刻</div><div class="fn">capture_gray(cap)</div></div>
+        <div class="arrow">▼</div>
+        <div class="box bg hl"><b>③ 取得每顆相機「拍照那一刻」的狀態</b><span class="new">更新</span>
+          <div class="small">a. 拍照時間 → 換算成 Pixhawk 時間<br>b. 等「拍照之後」的第一筆資料到達（最多 0.5 秒）<br>c. 用前後兩筆<b>內插</b>出位置、姿態、雲台（yaw 會處理 359°→0° 的跨越）</div>
+          <div class="fn">reader.sample_at(拍照時間)</div></div>
+        <div class="arrow">▼</div>
+        <div class="row"><div class="main box dec" style="flex-basis:52%"><b>每顆相機都有畫面嗎？</b></div><div class="lab">否<br>→</div><div class="side box warn">失敗次數 +1，連續 3 次 → 結束迴圈；否則等 0.5 秒重來（不算一張）</div></div>
+        <div class="arrow yes">▼</div>
+        <div class="box proc"><b>④ 組出檔名的 GPS 段</b><div class="fn">gps_name_part()</div><div class="small">有位置 → <code>緯度_經度_高度m</code>；沒位置 → <code>nogps</code>；超過 2 秒 → 加 <code>_stale</code></div></div>
+        <div class="arrow">▼</div>
+        <div class="box proc"><b>⑤ 組出檔名的姿態段</b><div class="fn">att_name_part()</div><div class="small">有姿態 → <code>R+1.2_P-3.4_Y240.0</code>；沒有 → <code>noatt</code>；和拍照時間差超過 0.5 秒 → 加 <code>_attstale</code></div></div>
+        <div class="arrow">▼</div>
+        <div class="box proc hl"><b>⑥ 組出檔名的雲台段</b><span class="new">新增</span><div class="fn">gim_name_part()</div><div class="small">有雲台 → <code>GR-1.2_GP+3.4_GY+0.0</code>；沒有 → <code>nogim</code>；超過 0.5 秒 → 加 <code>_gimstale</code>。<b>兩顆相機都加同一個雲台的角度</b></div></div>
+        <div class="arrow">▼</div>
+        <div class="row"><div class="main box dec hl" style="flex-basis:52%"><b>雲台到達限制了嗎？</b><span class="new">新增</span><div class="small">角度離 MNT1_* 限制 0.3° 以內</div></div><div class="lab" style="color:#2f8a46">是<br>→</div><div class="side box warn">檔名再加 <code>_glimR</code>／<code>_glimP</code>／<code>_glimRP</code>，CSV 的 gimbal_at_limit 記 R／P／RP</div></div>
+        <div class="arrow">▼</div>
+        <div class="box out"><b>⑦ 每顆相機：存成 PNG</b>　檔名 = PHOTO_時間_序號_cam編號_GPS段_姿態段_雲台段.png<div class="fn">cv2.imwrite()</div><div class="small">成功 → 在 photo_log.csv 寫一列（<b>34 欄</b>）；失敗 → 記一次儲存失敗</div></div>
+        <div class="arrow">▼</div>
+        <div class="row"><div class="main box dec" style="flex-basis:52%"><b>至少存成功一張嗎？</b></div><div class="lab">否<br>→</div><div class="side box warn">這一圈不算，直接重來（通常是磁碟空間不足）</div></div>
+        <div class="arrow yes">▼</div>
+        <div class="box proc"><b>⑧ 計數與顯示</b>　已存張數 +1；統計沒有 GPS、GPS 過期、姿態不新鮮、<b>雲台到達限制</b>的張數；畫面印出檔名、高度、偏航角速度、<code>gps_dt</code>／<code>att_dt</code>／<code>gim_dt</code>（ms）</div>
+        <div class="arrow">▼</div>
+        <div class="box proc"><b>⑨ 等到下一張的時間</b>　睡 (--interval − 這一圈已花的時間) 秒<div class="small" style="color:var(--muted)">用 t0 計算，所以拍照間隔不會因為等資料、存檔而越拉越長</div></div>
+        <div class="arrow">▼</div>
+        <div class="box proc" style="text-align:center"><b>回到 ①</b></div>
+      </div>
+    </div>
+    <div class="r">
+      <h2 style="margin-top:0">時間軸：一張相片的一秒</h2>
+      <table>
+        <tr><th>時間</th><th>主執行緒</th></tr>
+        <tr><td>0.00 s</td><td>t0，抓畫面</td></tr>
+        <tr><td>≈0.03 s</td><td>記下拍照時間</td></tr>
+        <tr><td>0.03–0.15 s</td><td>等拍照之後的資料到達，內插</td></tr>
+        <tr><td>≈0.15 s</td><td>組檔名</td></tr>
+        <tr><td>≈0.2–0.4 s</td><td>存 PNG、寫 CSV</td></tr>
+        <tr><td>→ 1.00 s</td><td>睡到下一張</td></tr>
+      </table>
+      <div class="small" style="margin-top:4px;color:var(--muted)">背景執行緒同時持續接收：位置約每 0.1 s、姿態約每 0.05 s、雲台約每 0.25 s，各保留最近 10 秒。</div>
+
+      <div class="note red" style="margin-top:8px"><b>內插怎麼算</b><span class="new">新增</span><br>拍照時間落在兩筆資料之間：<br><span class="mono">值 = 前一筆 + f ×（後一筆 − 前一筆）</span><br>f = 拍照時間在兩筆之間的比例。例如姿態每 50 ms 一筆，拍照在兩筆中間 → f = 0.5。</div>
+      <div class="note"><b>時間差（gps_dt／att_dt／gim_dt）怎麼看</b><br>正常是 <b>0 ms (interp)</b>：有前後兩筆可內插。不是 0 表示只拿到一邊的資料（例如連線卡住），數字是和最近一筆的距離；超過 0.5 秒（GPS 2 秒）檔名會加 <code>_attstale</code>／<code>_gimstale</code>／<code>_stale</code>。CSV：<code>att_interp</code>、<code>gps_interp</code>、<code>gimbal_interp</code> = 1 表示有內插。</div>
+      <div class="note"><b>還剩的誤差：相機本身</b><br>程式記的是「拿到畫面」的時間，實際曝光約早 1–2 個畫格（16–40 ms）。可用 <code>--camera-latency-ms</code> 補償，尚未校正。</div>
+      <div class="note"><b>角速度的用處</b><br>例如 <code>yawspeed_dps</code> 達 50°/s 以上，表示拍照時正在快速轉彎，就像 11/29 的 shot 134–135。這類相片在 VO 分析時可以降低信任度，或另外處理。</div>
+      <div class="note"><b>Ctrl+C 怎麼停止</b><br>按 Ctrl+C（或啟動腳本的 stop，它送的是同一種訊號）會跳到第 1 頁步驟 ⑬ 收尾，相機一定會被正常關閉，下次才能再開。</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════════ PAGE 4 ═════════════════ -->
+<div class="page">
+  <h1>第 4 頁：輸出格式與啟動腳本</h1>
+  <h2>檔名結構</h2>
+  <div class="fname">
+    <div class="seg"><div class="v">PHOTO</div><div class="k">固定</div></div><span class="dash">–</span>
+    <div class="seg"><div class="v">20261204205543</div><div class="k">拍照時間</div></div><span class="dash">–</span>
+    <div class="seg"><div class="v">01</div><div class="k">序號</div></div><span class="dash">–</span>
+    <div class="seg"><div class="v">cam1</div><div class="k">相機</div></div><span class="dash">–</span>
+    <div class="seg g"><div class="v">25.0865684</div><div class="k">緯度</div></div><span class="dash">–</span>
+    <div class="seg g"><div class="v">121.6003273</div><div class="k">經度</div></div><span class="dash">–</span>
+    <div class="seg g"><div class="v">-0.78m</div><div class="k">相對高度</div></div><span class="dash">–</span>
+    <div class="seg y"><div class="v">R+1.4</div><div class="k">roll</div></div><span class="dash">–</span>
+    <div class="seg y"><div class="v">P-4.0</div><div class="k">pitch</div></div><span class="dash">–</span>
+    <div class="seg y"><div class="v">Y7.8</div><div class="k">yaw</div></div><span class="dash">–</span>
+    <div class="seg p"><div class="v">GR-1.4</div><div class="k">雲台 roll</div></div><span class="dash">–</span>
+    <div class="seg p"><div class="v">GP+4.0</div><div class="k">雲台 pitch</div></div><span class="dash">–</span>
+    <div class="seg p"><div class="v">GY+0.0</div><div class="k">雲台 yaw</div></div><span class="dash">–</span>
+    <div class="seg r"><div class="v">glimR</div><div class="k">到達限制才有</div></div>
+    <span class="mono" style="margin:0 0 11px 1px;font-size:7pt">.png</span>
+  </div>
+  <ul class="small">
+    <li>灰色、綠色部分和舊程式 <code>photo_capture_dualcam_GPS.py</code> 完全一樣，所以現有分析程式依位置讀取序號、經緯度、高度仍然可用。</li>
+    <li>黃色是機身姿態（度）：roll 右翼往下為正；pitch 機頭朝上為正；yaw 為 Pixhawk 的航向，0–360°，從北方順時針。</li>
+    <li>紫色是<b>雲台姿態</b><span class="new">新增</span>（度，<b>相對於機身</b>）。只有一個雲台，所以<b>兩顆相機的檔名都會加上同一組雲台角度</b>，分析時再決定哪顆相機在雲台上：在雲台上的相機，實際傾斜 ≈ 機身 + 雲台。</li>
+    <li>紅色是<b>雲台到達限制標記</b><span class="new">新增</span>，只在到達時才出現：<code>_glimR</code>（roll）、<code>_glimP</code>（pitch）、<code>_glimRP</code>（兩個）。有標記 = 雲台無法再補償，相機不是水平的。</li>
+    <li>角度不會出現 <code>-0.0</code>；yaw 359.97° 寫成 <code>Y0.0</code>。相對高度是相對於起飛點（Home），不是相對於正下方的地面。</li>
+  </ul>
+
+  <h2>photo_log.csv 欄位（34 欄）</h2>
+  <table>
+    <tr><th style="width:17%">分類</th><th style="width:47%">欄位</th><th>說明</th></tr>
+    <tr><td>基本</td><td><code>shot, cam, time, file, dt_s</code></td><td>序號、相機、拍照時間（毫秒）、檔名、與上一張的間隔</td></tr>
+    <tr><td>GPS（同舊程式）</td><td><code>gps_fresh, lat, lon, alt_msl_m, rel_alt_m, gps_age_s, heading_deg, fix_type, satellites</code></td><td>位置是否新鮮、經緯度、海拔、相對高度、和拍照時間的時間差、航向、定位類型、衛星數</td></tr>
+    <tr><td>機身姿態</td><td><code>roll_deg, pitch_deg, yaw_deg, att_age_s</code></td><td>小數 2 位，比檔名精確；att_age_s = 和拍照時間的時間差</td></tr>
+    <tr><td>角速度</td><td><code>rollspeed_dps, pitchspeed_dps, yawspeed_dps</code></td><td>每秒幾度；判斷是否在快速轉彎</td></tr>
+    <tr><td>對時</td><td><code>att_time_boot_ms</code></td><td>姿態對應的 Pixhawk 開機毫秒數（內插時 = 拍照時間），可和 Pixhawk 飛行 log 對時</td></tr>
+    <tr><td>雲台</td><td><code>gimbal_src, gimbal_roll_deg, gimbal_pitch_deg, gimbal_yaw_deg, gimbal_age_s, gimbal_flags</code></td><td>src 表示來源（GIMBAL_DEVICE 或 MOUNT_STATUS）</td></tr>
+    <tr><td>時間對齊 <span class="new">新增</span></td><td><code>shot_time_boot_ms, att_interp, gps_interp, att_bracket_ms, gimbal_interp</code></td><td>拍照時間換算成 Pixhawk 時間；1 = 有內插；內插用的前後兩筆姿態相隔幾毫秒</td></tr>
+    <tr><td>雲台限制 <span class="new">新增</span></td><td><code>gimbal_at_limit</code></td><td>R／P／RP／空白</td></tr>
+  </table>
+
+  <div class="note red" style="margin-top:7px"><b>雲台角度要注意</b><span class="new">更新</span>：這台是<b>伺服機雲台</b>（<code>MNT1_TYPE = 1</code>），伺服機不會回報實際角度。記錄的是 <b>Pixhawk 命令雲台轉到的角度</b>，已依 <code>MNT1_ROLL/PITCH_MIN/MAX</code> 截斷。所以這些參數<b>必須等於雲台實際能轉的角度</b>，記錄值和 <code>_glim</code> 標記才會正確。Pixhawk 是把角度範圍線性對應到伺服機 PWM 範圍（<code>SERVO9/10_MIN/MAX</code>），只改角度範圍不會讓雲台多轉，反而讓所有角度變不準。</div>
+
+  <h2>啟動腳本 run_photo_capture_dualcam_GPS_ATT.sh</h2>
+  <div class="two">
+    <div class="l" style="flex-basis:60%">
+      <div class="bar">執行 ./run_photo_capture_dualcam_GPS_ATT.sh [參數]</div><div class="arrow">▼</div>
+      <div class="row"><div class="main box dec" style="flex-basis:48%"><b>第一個參數是 help / status / stop？</b></div><div class="lab" style="color:#2f8a46">是<br>→</div><div class="side box err" style="background:#fff;border-color:#c9a7a7">help：列出參數　status：是否在跑　stop：停止後離開</div></div>
+      <div class="arrow">▼ 否</div>
+      <div class="row"><div class="main box dec" style="flex-basis:48%"><b>自己已經在跑？或其他拍照程式在跑？</b><div class="small" style="color:var(--muted)">檢查各程式的 .pid 檔（相機同時只能給一支程式用）</div></div><div class="lab">是<br>→</div><div class="side box err">印出錯誤，不啟動</div></div>
+      <div class="arrow">▼ 否</div>
+      <div class="box proc">在背景啟動 Python 程式，預設參數 <code>--interval 2 --shots 10 --port /dev/ttyTHS1 --baud 57600</code>，你輸入的參數會覆蓋預設值<div class="small" style="color:var(--muted)">使用 nohup：SSH 斷線後仍繼續執行</div></div>
+      <div class="arrow">▼</div>
+      <div class="box out">輸出同時顯示在畫面，並存到 <code>logs/photo_capture_dualcam_GPS_ATT_&lt;時間&gt;.log</code>；PID 寫入 <code>.pid</code> 檔</div>
+    </div>
+    <div class="r">
+      <div class="box proc" style="border-width:2px;background:#f6f9fe">
+        <div style="font-weight:700;color:var(--navy);margin-bottom:4px">stop 怎麼停止</div>
+        <div class="box proc" style="background:#fff">送 SIGINT（等同 Ctrl+C）</div>
+        <div class="arrow">▼</div>
+        <div class="box dec"><b>10 秒內結束了嗎？</b></div>
+        <div class="arrow">▼ 否</div>
+        <div class="box err">強制 kill -9。相機可能沒被正常關閉，需 <code>sudo systemctl restart nvargus-daemon</code></div>
+      </div>
+      <div class="note" style="margin-top:7px"><b>為什麼用 SIGINT 而不是一般的 kill？</b>只有 SIGINT 會觸發程式的收尾步驟（關閉相機）。直接 kill 可能讓相機卡住，下次開不起來。</div>
+      <div class="note"><b>程式自己拍完結束時，.pid 檔不會被刪掉。</b>執行一次 <code>status</code> 就會清掉；過期的 .pid 檔可能讓其他腳本誤以為相機被占用。</div>
+    </div>
+  </div>
+  <p class="small" style="color:var(--muted);margin-top:8px">更新：2026-12-04　對應程式版本：GitHub VO-260726 commit 671b515</p>
+</div>
+
+</body>
+</html>
