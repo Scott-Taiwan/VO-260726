@@ -14,6 +14,12 @@ Algorithm (after the ChatGPT 2026-11-29 analysis, made strictly causal for live 
   * Tilt handling (`tilt_sigma_deg`): None = free 3-axis rotation (unstable with a narrow lens:
     tilt and translation are nearly indistinguishable); >0 = prior pulling the optical axis to
     nadir (gimbal); 0 = gimbal assumed perfect, only yaw + position are solved.
+  * Lens: `lens="pinhole"` (default) or `lens="equidist"` (fisheye, r = f*theta) with `max_theta_deg`
+    limiting features to the usable field; for the fisheye, residuals and the RANSAC threshold are in
+    fisheye pixel units (theta*u), not in the tangent plane where edge points would be over-weighted.
+  * Optional gravity prior: update(..., down_cam=(x, y, z)) gives the world 'down' direction in camera
+    coordinates (from Pixhawk roll/pitch for a hard-mounted camera); the tilt prior then pulls toward it
+    instead of toward nadir.
   * Output frame: X = right, Y = forward (up in the first image), origin = take-off point.
     Use `local_to_enu()` with the compass heading at take-off to get East/North.
 
@@ -49,14 +55,18 @@ class KeyframeVO:
     def __init__(self, f_px, size=(1280, 720), cxy=None, work_scale=0.7, n_features=2500, contrast=0.012,
                  kf_every=10, max_refs=3, max_tries=6, min_inliers=12, min_hull_px2=10000.0,
                  ransac_px=4.8, start_alt=3.0, ground_alt=1.0, tilt_sigma_deg=None,
-                 max_speed=20.0, hacc0=1.5, mask=None, max_ref_age=None):
+                 max_speed=20.0, hacc0=1.5, mask=None, max_ref_age=None, lens="pinhole", max_theta_deg=None):
         W, H = size
+        self.lens = lens
+        self.max_theta = math.radians(max_theta_deg) if max_theta_deg else (math.pi / 2 * 0.95 if lens != "pinhole" else None)
         self.f = float(f_px); self.W, self.H = W, H
         self.c = np.array(cxy if cxy is not None else ((W - 1) / 2, (H - 1) / 2), float)
         self.ws = work_scale; self.wsize = (int(round(W * work_scale)), int(round(H * work_scale)))
         self.sift = cv2.SIFT_create(n_features, contrastThreshold=contrast)
         if mask is None:
             mask = np.zeros(self.wsize[::-1], np.uint8); mask[4:-4, 4:-4] = 255
+        elif mask.shape[:2] != self.wsize[::-1]:
+            mask = cv2.resize(mask, self.wsize, interpolation=cv2.INTER_NEAREST)
         self.mask = mask
         self.kf_every, self.max_refs, self.max_tries = kf_every, max_refs, max_tries
         self.min_inliers, self.min_hull = min_inliers, min_hull_px2
@@ -75,15 +85,31 @@ class KeyframeVO:
         self.hacc = self.hacc0; self.fail_run = 0
 
     def rays(self, p):
-        q = (p - self.c) / self.f
+        if self.lens == "pinhole":
+            q = (p - self.c) / self.f
+        else:                                                    # equidistant fisheye: theta = r / f
+            d = p - self.c; r = np.linalg.norm(d, axis=1); th = r / self.f
+            q = d * (np.tan(th) / np.maximum(r, 1e-9))[:, None]
         return np.column_stack((q, np.ones(len(q))))
+
+    @staticmethod
+    def _eq(xyz):
+        """camera-frame directions -> equidistant normalized coords theta*u (= fisheye pixel offset / f)."""
+        rho = np.hypot(xyz[:, 0], xyz[:, 1]); th = np.arctan2(rho, xyz[:, 2])
+        return xyz[:, :2] * (th / np.maximum(rho, 1e-12))[:, None]
 
     def _features(self, gray):
         im = cv2.resize(gray, self.wsize, interpolation=cv2.INTER_AREA)
         kp, ds = self.sift.detectAndCompute(im, self.mask)
         if ds is None or len(kp) < self.min_inliers:
             return None, None
-        return np.float32([k.pt for k in kp]) / self.ws, ds
+        pts = np.float32([k.pt for k in kp]) / self.ws
+        if self.lens != "pinhole":
+            keep = np.linalg.norm(pts - self.c, axis=1) < self.f * self.max_theta
+            pts, ds = pts[keep], ds[keep]
+            if len(pts) < self.min_inliers:
+                return None, None
+        return pts, ds
 
     def _record(self, pts, ds, h):
         world = self.rays(pts) @ self.R.T
@@ -98,7 +124,10 @@ class KeyframeVO:
         for r in self.refs:
             if self.max_ref_age is not None and self.frame - r["frame"] > self.max_ref_age:
                 continue
-            reach = 0.8 * min(r["h"], h) * self.H / self.f            # ~ footprint short side
+            if self.lens == "pinhole":
+                reach = 0.8 * min(r["h"], h) * self.H / self.f        # ~ footprint short side
+            else:
+                reach = 0.8 * min(r["h"], h) * 2 * math.tan(min(self.H / 2 / self.f, self.max_theta))
             if np.linalg.norm(r["pos"] - pred) < reach and 0.55 < h / r["h"] < 1.8:
                 out.append(r)
                 if len(out) >= self.max_tries: break
@@ -107,10 +136,12 @@ class KeyframeVO:
         return out
 
     # ------------------------------------------------------------------ main
-    def update(self, gray, h, t=None):
+    def update(self, gray, h, t=None, down_cam=None):
         """gray: full-res grayscale frame; h: Pixhawk relative altitude (m); t: timestamp (s).
         Returns dict: status, ok, x, y (m, local frame), yaw_deg, tilt_deg, n_points, refs, oldest_ref_age,
-        hacc, vx, vy, ms (compute time)."""
+        hacc, vx, vy, ms (compute time).
+        down_cam: optional world-down unit vector in camera coordinates (gravity prior for the tilt)."""
+        dn = None if down_cam is None else np.asarray(down_cam, float) / np.linalg.norm(down_cam)
         t0 = time.perf_counter(); self.frame += 1
         t = self.frame if t is None else t
         dt = 1.0 if self.t_prev is None else max(t - self.t_prev, 1e-3)
@@ -124,6 +155,8 @@ class KeyframeVO:
             if pts is None:
                 return self._out(res, "WAIT_FEAT", t0)
             self.started = True
+            if dn is not None:                                   # start with the camera tilted as the attitude says
+                self.R = Rotation.align_vectors([[0.0, 0.0, 1.0]], [dn])[0].as_matrix()
             self.last = self._record(pts, ds, h); self.refs.append(self.last); self.n_ok = 1
             return self._out(res, "INIT", t0, ok=True)
         if h < self.ground_alt:
@@ -139,9 +172,16 @@ class KeyframeVO:
                 if len(m) < self.min_inliers: continue
                 idx = [x.trainIdx for x in m]; q = [x.queryIdx for x in m]
                 u, v = self.rays(ref["pts"][idx]), self.rays(pts[q])
-                Hm, inl = cv2.findHomography(u[:, :2], v[:, :2], cv2.RANSAC, self.thr)
-                if Hm is None: continue
-                ok = inl.ravel().astype(bool)
+                if self.lens == "pinhole":
+                    Hm, inl = cv2.findHomography(u[:, :2], v[:, :2], cv2.RANSAC, self.thr)
+                    if Hm is None: continue
+                    ok = inl.ravel().astype(bool)
+                else:                    # loose RANSAC in the tangent plane, then the real test in fisheye pixels
+                    Hm, inl = cv2.findHomography(u[:, :2], v[:, :2], cv2.RANSAC, 3 * self.thr / math.cos(self.max_theta) ** 2)
+                    if Hm is None: continue
+                    pu = cv2.perspectiveTransform(u[:, None, :2].astype(np.float64), Hm)[:, 0]
+                    ok = inl.ravel().astype(bool) & (np.linalg.norm(
+                        self._eq(np.column_stack((pu, np.ones(len(pu))))) - self._eq(v), axis=1) < self.thr)
                 if ok.sum() < self.min_inliers: continue
                 if cv2.contourArea(cv2.convexHull(pts[np.array(q)[ok]])) < self.min_hull: continue
                 cand_g.append(ref["ground"][idx][ok]); cand_v.append(v[ok]); used.append(ref)
@@ -155,13 +195,22 @@ class KeyframeVO:
         w_tilt = None if (self.tilt_sigma is None or yaw_only) else 0.003 * math.sqrt(len(g)) / self.tilt_sigma
         expand = (lambda z: np.r_[0.0, 0.0, z]) if yaw_only else (lambda z: z)
 
+        fish = self.lens != "pinhole"
+        v_eq = self._eq(v) if fish else None
+
         def residual(z):
             x = expand(z)
             Rm = Rotation.from_rotvec(x[:3]).as_matrix() @ R0
             xyz = np.column_stack((g - x[3:], np.full(len(g), h))) @ Rm
-            r = (xyz[:, :2] / xyz[:, 2, None] - v[:, :2]).ravel()
+            if fish:
+                r = (self._eq(xyz) - v_eq).ravel()
+            else:
+                r = (xyz[:, :2] / xyz[:, 2, None] - v[:, :2]).ravel()
             if w_tilt is not None:
-                r = np.r_[r, w_tilt * Rm[0, 2], w_tilt * Rm[1, 2]]      # optical axis -> nadir (gimbal)
+                if dn is None:
+                    r = np.r_[r, w_tilt * Rm[0, 2], w_tilt * Rm[1, 2]]      # optical axis -> nadir (gimbal)
+                else:
+                    r = np.r_[r, w_tilt * (Rm[2, 0] - dn[0]), w_tilt * (Rm[2, 1] - dn[1])]   # gravity from attitude
             return r
 
         n_data = 2 * len(g)
