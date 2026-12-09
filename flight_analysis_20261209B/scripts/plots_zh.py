@@ -74,11 +74,14 @@ fig.tight_layout(); save(fig, "fig3_step_attitude_zh.png")
 
 # 4. heading: compass vs image-integrated (approach A)
 fig, ax = plt.subplots(figsize=(13, 3.6))
-ax.plot(shot, g("yaw"), "k-", lw=2, alpha=0.6, label="羅盤航向（B / B2 使用）")
+comp = g("yaw"); L1 = slice(T["k_c0"], T["k_al"] + 1)
+ax.plot(shot, comp, "k-", lw=2, alpha=0.6, label="羅盤航向（B / B2 使用）")
 for name in ("A_cam0", "A_cam1"):
-    ax.plot(shot, res[name]["head"], "--" if "cam0" in name else "-", color=COL["A"], lw=1.3,
-            label=f"{name} 影像累加航向（終點與羅盤相差 {S[name]['head_drift_end_deg']}°）")
+    hd = res[name]["head"]; hd = hd - np.mean(hd[L1]) + np.mean(comp[L1])   # same mean as the compass on leg 1
+    ax.plot(shot, hd, "--" if "cam0" in name else "-", color=COL["A"], lw=1.3,
+            label=f"{name} 影像累加航向（H 使用；終點與羅盤相差 {hd[-1] - comp[-1]:+.1f}°）")
+ax.axvspan(shot[T["k_c0"]], shot[T["k_al"]], color="0.5", alpha=0.08)
 ax.set_xlabel("相片序號 (shot)"); ax.set_ylabel("航向 (°)"); ax.legend(fontsize=9)
-ax.set_title("航向：羅盤 vs 影像旋轉累加（方法 A）")
+ax.set_title("航向：羅盤 vs 影像旋轉累加（方法 A；影像航向以第 1 段〔灰底〕平均值對齊羅盤）")
 fig.tight_layout(); save(fig, "fig4_heading_zh.png")
 print("ok")

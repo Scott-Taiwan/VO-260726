@@ -27,7 +27,7 @@ def legs(v):
 
 
 hd = lambda i, j: float(np.degrees(np.arctan2(*(gps[j] - gps[i]))) % 360)
-LCOLS = ("B_cam0", "B2_cam0", "B_cam1", "A_cam1", "H_cam1")
+LCOLS = ("B2_cam0", "H_cam0", "B_cam1", "H_cam1", "A_cam1")
 LR = {k: legs(res[k]["vo"]) for k in LCOLS}
 legrows = ""
 for n, (i, j) in enumerate(LEGS):
@@ -54,7 +54,7 @@ for lbl, key, fld in (("cam1 方法 B 每步誤差 RMS (m)", "B_cam1", "step_err
                       ("cam0 方法 B 每步誤差 RMS (m)", "B_cam0", "step_err_rms_m"), ("cam0 方法 B RMSE (m)", "B_cam0", "rmse_m"),
                       ("cam0 方法 A RMSE (m)", "A_cam0", "rmse_m")):
     cmp_rows += f"<tr><td>{lbl}</td><td>{PREV['A'][key][fld]}</td><td>{PREV['B'][key][fld]}</td><td><b>{S[key][fld]}</b></td></tr>\n"
-b0, b20, b1, b21, a1, h1 = (S[k] for k in ("B_cam0", "B2_cam0", "B_cam1", "B2_cam1", "A_cam1", "H_cam1"))
+b0, b20, b1, b21, a1, h1, h0 = (S[k] for k in ("B_cam0", "B2_cam0", "B_cam1", "B2_cam1", "A_cam1", "H_cam1", "H_cam0"))
 t0 = [float(x) for x in b20["tilt_deg"].split("/")]; t1 = [float(x) for x in b21["tilt_deg"].split("/")]
 leg1 = f"shot {shv[k0]}–{shv[T['k_al']]}"
 
@@ -91,10 +91,15 @@ cam1 改成固定安裝並使用 ChArUco 校正後，<b>方法 B（＋機身姿�
 尺度 ×{b1['scale_vo_over_gps']}（12/05 為 ×1.52–1.54），校正焦距 {F1:.0f} px 不需要再用 GPS 調整。
 cam1 方法 B 全程 RMSE <b>{b1['rmse_m']} m</b>、終點 {b1['end_m']} m（總航程 {b1['gps_path_m']} m 的 {float(b1['end_pct']):.1f}%）；
 方法 A 的 RMSE 略低（{a1['rmse_m']} m），但每步雜訊是 B 的 5 倍（{a1['step_err_rms_m']} m）。<br>
-剩下的位置誤差主要來自<b>航向</b>：cam1 B 第 2–5 段航段方向偏 +3° ~ +9°，cam0 B2 也偏同一方向（+2° ~ +8°），共同點是羅盤航向。
-改用影像累加航向（方法 H）反而更差（cam1 RMSE {h1['rmse_m']} m），所以本趟羅盤仍是較好的航向來源。<br>
-cam0 魚眼仍較差（方法 B RMSE {b0['rmse_m']} m）：爬升段校正（B2，不用 GPS）把巡航開始時的誤差從 {res['B_cam0']['err'][k0]:.1f} m 降到 {res['B2_cam0']['err'][k0]:.1f} m，
-但巡航中各航段的長度／方向誤差比 cam1 大，需要像 cam1 一樣做正式的魚眼校正。</div>
+剩下的位置誤差主要來自<b>羅盤航向</b>：用羅盤的 cam1 B、cam0 B2 第 2–5 段方向偏 +2° ~ +9°；第 1 段之後羅盤與兩顆鏡頭的影像航向一直差約 4–6°。
+改用影像累加航向（方法 H，起飛後不看羅盤）航段方向就回到 ±4° 內：cam1 RMSE {b1['rmse_m']} → <b>{h1['rmse_m']} m</b>、終點 {b1['end_m']} → {h1['end_m']} m；
+cam0 改善最多，{b20['rmse_m']} → <b>{h0['rmse_m']} m</b>。<br>
+cam0 魚眼：爬升段校正（B2，不用 GPS）把巡航開始時的誤差從 {res['B_cam0']['err'][k0]:.1f} m 降到 {res['B2_cam0']['err'][k0]:.1f} m；
+即使改用影像航向，各航段長度／方向仍比 cam1 分散，仍建議做正式的魚眼校正。</div>
+
+<div class=note><b>修正說明（本版）：</b>沿用自 12/05 的程式在輸出「影像累加航向」時正負號相反（與羅盤每秒變化的相關係數為 −0.95，修正後 +0.93）。
+方法 A/B/B2 的航跡與誤差不受影響；受影響的是方法 H、圖 4 與「影像航向 vs 羅盤」的數字。本版已全部修正，上一版「影像航向較差、羅盤較好」的結論是錯的。
+12/05 A/B 兩份報告的圖 4 與航向差值也有同樣的正負號問題（其航段方向比較不受影響）。</div>
 
 <div class=note><b>本趟設定：</b>兩顆鏡頭都沒有裝在雲台上，檔名尾端的雲台數值（GR/GP/GY）<b>一律不使用</b>，所以沒有上次的方法 C。
 依要求<b>不使用關鍵幀 VO</b>，全部是逐張（相鄰兩張）配對。cam0 的起落架位置與 11/29 遮罩不同，本趟重畫了遮罩（masks.jpg）。</div>
@@ -140,20 +145,19 @@ cam0 魚眼仍較差（方法 B RMSE {b0['rmse_m']} m）：爬升段校正（B2�
 
 <div class=pb></div><h2>4. 各航段比較與航向來源</h2>
 <table>
-<tr><th>航段</th><th>GPS 長度</th><th>相對機頭</th><th>cam0 B</th><th>cam0 B2</th><th>cam1 B</th><th>cam1 A（影像航向）</th><th>cam1 H（影像航向）</th></tr>
+<tr><th>航段</th><th>GPS 長度</th><th>相對機頭</th><th>cam0 B2（羅盤）</th><th>cam0 H（影像航向）</th><th>cam1 B（羅盤）</th><th>cam1 H（影像航向）</th><th>cam1 A（純影像）</th></tr>
 {legrows}</table>
-<div class=cap>每格 = VO 長度比例 / 方向誤差。第 1 段用於對齊，所以方向接近 0°。B、B2 用羅盤航向；A、H 用影像累加航向。</div>
+<div class=cap>每格 = VO 長度比例 / 方向誤差。第 1 段用於對齊，所以方向接近 0°。B、B2 用羅盤航向；H、A 用影像累加航向。</div>
 <ul>
-<li><b>羅盤航向的方法在後段一致偏正：</b>cam1 B {', '.join(f'{d:+.1f}°' for d in dir_('B_cam1'))}；cam0 B2 {', '.join(f'{d:+.1f}°' for d in dir_('B2_cam0'))}。
-兩顆鏡頭方向一致，共同因素是羅盤航向（12/05 B 趟也看到同方向的偏移）。</li>
-<li><b>但影像航向本趟更差：</b>cam1 H {', '.join(f'{d:+.1f}°' for d in dir_('H_cam1'))}，RMSE {h1['rmse_m']} m。
-圖 4 中兩顆鏡頭的影像累加航向幾乎重合，但在加速／轉角時（約 shot 78–95、185、200、下降段）會一起跳 5–10°；用 GPS 檢查，第 1 段航跡用羅盤時是直的，
-表示機身並沒有真的轉。<b>影像航向與羅盤的差（相對第 1 段）：</b>cam0 {', '.join(f'{c:+.0f}°' for c in cdiff['A_cam0'][1:])}，cam1 {', '.join(f'{c:+.0f}°' for c in cdiff['A_cam1'][1:])}。</li>
-<li>結論：<b>本趟兩種航向來源都有 5–10° 的誤差，羅盤較好</b>；上次（12/05 B）建議「以影像航向為主」不能直接套用，需要兩者融合，並重新做羅盤校正。</li>
-<li>cam0 的航段長度 ×0.91–×1.01、方向誤差在第 2 段與 cam1 相反（cam0 B −3.9° 對 cam1 B +2.9°），長度比例也較分散，這部分不是羅盤造成，
-而是魚眼模型（f、主點、畸變都是估計值）不夠準。</li>
+<li><b>羅盤航向的方法在後段一致偏正：</b>cam1 B {', '.join(f'{d:+.1f}°' for d in dir_('B_cam1'))}；cam0 B2 {', '.join(f'{d:+.1f}°' for d in dir_('B2_cam0'))}。</li>
+<li><b>影像航向的方法 H 則維持在小範圍內：</b>cam1 H {', '.join(f'{d:+.1f}°' for d in dir_('H_cam1'))}；cam0 H {', '.join(f'{d:+.1f}°' for d in dir_('H_cam0'))}。
+兩顆鏡頭獨立算出的影像航向彼此一致，每秒變化也與羅盤高度相關（相關係數約 0.93），但在第 1 段之後與羅盤保持一個約 4–6° 的差
+（相對第 1 段：cam0 {', '.join(f'{c:+.0f}°' for c in cdiff['A_cam0'][1:])}，cam1 {', '.join(f'{c:+.0f}°' for c in cdiff['A_cam1'][1:])}），與 B/B2 的方向誤差大小相當。</li>
+<li>結論：<b>本趟偏掉的是羅盤，影像航向較準</b>，與 12/05 B 趟的結論一致。</li>
+<li>cam0 即使用影像航向（H），第 3 段方向仍偏 {dir_('H_cam0')[1]:+.1f}°、長度 ×0.94–×1.00，比 cam1 分散，魚眼模型（f、主點、畸變都是估計值）仍需正式校正。</li>
+<li>方法 A 雖然也用影像航向，但沒有用機身 roll/pitch 修正，每步雜訊大（約 1.5 m），航段方向在 {min(dir_('A_cam1')):+.1f}° ~ {max(dir_('A_cam1')):+.1f}° 間跳動。</li>
 </ul>
-<img src="{img('fig4_heading_zh.png')}"><div class=cap>圖 4　羅盤航向與影像累加航向（方法 A）。</div>
+<img src="{img('fig4_heading_zh.png')}"><div class=cap>圖 4　羅盤航向與影像累加航向（方法 A，正負號已修正）。</div>
 <img src="{img('fig3_step_attitude_zh.png')}"><div class=cap>圖 3　每步誤差與 Pixhawk 機身姿態。cam1 B/B2 每步雜訊約 0.3 m，cam0 約 0.5 m；A 在轉角處有大尖峰。</div>
 
 <div class=pb></div><h2>5. 與 12/05 兩趟比較（逐張方法）</h2>
@@ -167,18 +171,18 @@ cam0 魚眼仍較差（方法 B RMSE {b0['rmse_m']} m）：爬升段校正（B2�
 <li><b>鏡頭固定在機身＋正式校正，是逐張 VO 最有效的改善：</b>cam1 方法 B 每步誤差 3.4–3.6 m → {b1['step_err_rms_m']} m，尺度誤差 +50% → {100 * (float(b1['scale_vo_over_gps']) - 1):+.0f}%。
 cam1 方法 B 的 RMSE（{b1['rmse_m']} m）也比 12/05 兩趟的 cam1 方法 B（{PREV['A']['B_cam1']['rmse_m']} / {PREV['B']['B_cam1']['rmse_m']} m）好；
 12/05 A 趟關鍵幀最佳約 2.0 m，本趟未使用關鍵幀。</li>
-<li><b>剩下的誤差大多來自航向：</b>cam1 B 的航段長度都在 ×0.92–×0.99，但方向偏 +3° ~ +9°；例如第 5 段 {np.linalg.norm(gps[LEGS[-1][1]] - gps[LEGS[-1][0]]):.0f} m 偏 {dir_('B_cam1')[-1]:+.1f}°，
-就會造成約 {np.linalg.norm(gps[LEGS[-1][1]] - gps[LEGS[-1][0]]) * np.sin(np.radians(dir_('B_cam1')[-1])):.0f} m 的橫向偏移，與圖 2 中誤差在後段上升的幅度相當。</li>
+<li><b>剩下的誤差大多來自羅盤航向：</b>cam1 B 的航段長度都在 ×0.92–×0.99，但方向偏 +3° ~ +9°；例如第 5 段 {np.linalg.norm(gps[LEGS[-1][1]] - gps[LEGS[-1][0]]):.0f} m 偏 {dir_('B_cam1')[-1]:+.1f}°，
+就會造成約 {np.linalg.norm(gps[LEGS[-1][1]] - gps[LEGS[-1][0]]) * np.sin(np.radians(dir_('B_cam1')[-1])):.0f} m 的橫向偏移，與圖 2 中誤差在後段上升的幅度相當；改用影像航向（H）後 cam1 RMSE {h1['rmse_m']} m、cam0 {h0['rmse_m']} m。</li>
 <li><b>爬升段傾角校正（B2）不需要 GPS，能移除 cam0 的爬升漂移</b>（{b0['climb_drift_m']} → 0 m）；cam1 只需要約 1°，效果可以忽略。</li>
-<li><b>cam0 魚眼仍缺少正式校正：</b>需要 {t0[0]:+.0f}° / {t0[1]:+.0f}° 的傾角修正，各航段長度與方向誤差也比 cam1 大，原因很可能是鏡頭模型本身。</li>
+<li><b>cam0 魚眼仍缺少正式校正：</b>需要 {t0[0]:+.0f}° / {t0[1]:+.0f}° 的傾角修正；改用影像航向後 RMSE {h0['rmse_m']} m，但航段長度與方向仍比 cam1 分散，原因很可能是鏡頭模型本身。</li>
 </ul>
 
 <h2>7. 建議</h2>
 <ul>
-<li>即時系統（<code>live_vo_gps.py</code>）改用 <b>cam1 固定安裝＋方法 B</b>（校正 K/D、Pixhawk roll/pitch），起飛爬升段順便做 B2 傾角檢查，傾角超過約 3° 時發出警告。</li>
+<li>即時系統（<code>live_vo_gps.py</code>）改用 <b>cam1 固定安裝</b>（校正 K/D、Pixhawk roll/pitch）<b>＋影像航向</b>（起飛時用羅盤定初始航向，之後由影像旋轉累加；
+關鍵幀 VO 的結果見另一份報告），起飛爬升段順便做 B2 傾角檢查，傾角超過約 3° 時發出警告。</li>
 <li>用 ChArUco 板（<code>camera_calib.py</code>，fisheye 模式）校正 cam0，再重跑本分析，看 cam0 能否達到 cam1 的水準（cam0 視野大，在低紋理地面較有利）。</li>
-<li>航向：重新做羅盤校正（遠離金屬與電源線），並考慮把羅盤與影像旋轉做互補濾波，平時用影像旋轉的短期變化、長期由羅盤拉回；
-飛行中加入一段已知方向的直線（或在轉角前後比對）可用來檢查偏差。</li>
+<li>航向：以影像航向為主，羅盤只用來偵測大跳動；同時重新做羅盤校正（遠離金屬與電源線），12/05 B 與本趟羅盤都偏了約 5–10°。</li>
 <li>下次飛行若可以，加一段原地 yaw 轉 90° 的動作，可直接比較羅盤與兩顆鏡頭的影像旋轉。</li>
 </ul>
 <div class=cap style="margin-top:10px">檔案：flight_analysis_20261209B/ – VO_result_20261209B.csv（逐張結果）、VO_summary_20261209B.csv、

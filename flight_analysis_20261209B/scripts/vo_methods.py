@@ -90,7 +90,9 @@ def chain_A(pairs, h, cam):
         M = refit(p, cam); A, t = M[:, :2], M[:, 2]
         s = math.sqrt(abs(np.linalg.det(A))); th = math.atan2(A[1, 0], A[0, 0])
         P[k] = P[k - 1] + rot2(psi[k - 1]) @ (-(rot2(-th) @ t) / s * h[k - 1]); psi[k] = psi[k - 1] - th
-    return np.c_[P[:, 0], -P[:, 1]], -np.degrees(psi), fail          # x right, y nose-up; heading change (deg, CW+)
+    # heading change in the compass sense (deg, CW+). NOTE: the 12/05 scripts returned -degrees(psi), which is the
+    # mirror image: its 1-s changes correlate -0.95 with the compass yaw changes (20261209B); +degrees(psi) gives +0.95.
+    return np.c_[P[:, 0], -P[:, 1]], np.degrees(psi), fail          # x right, y nose-up
 
 
 def chain_proj(pairs, meta, h, cam, model, mount, tilt=(0.0, 0.0)):
