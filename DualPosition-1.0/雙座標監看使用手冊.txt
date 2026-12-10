@@ -1,0 +1,91 @@
+Mission Planner 雙座標監看｜安裝、操作與程式邏輯
+適用環境：Windows Mission Planner 1.3.83、ArduPilot、MAVLink 2
+
+一、先用地圖確認顯示
+
+1. 關閉 Mission Planner。解壓縮後，將 DualPosition.dll 複製到 MissionPlanner.exe 同層的 plugins 資料夾。預設位置為 C:\Program Files (x86)\Mission Planner\plugins。原始碼 DualPosition.cs 留在解壓縮目錄，避免宿主同時載入兩份外掛。
+2. 開啟 Mission Planner → Flight Data（DATA），將地圖移到容易辨認的位置並放大。在地圖上按右鍵 →「雙座標監看」→ 勾選「離線測試（向北 5 m）」。即使未連接飛控也可操作。
+3. 藍點是模擬 GPS，紅點是它北方 5 公尺的估計位置。兩點在地圖中央附近向東西移動，可看到紅色軌跡及「離線測試｜GPS 水平偏差 5.0 m」。比例尺太大時兩點會重疊。偏差也可在同一個右鍵子選單讀取。
+4. 取消勾選後回到即時模式，模擬點和軌跡會清除。外掛啟動時預設為即時模式。要移除外掛，關閉 Mission Planner 後刪除 plugins 內的 DualPosition.dll。
+5. 若右鍵選單未出現，確認該目錄屬於目前執行的安裝版本，並檢查 Mission Planner 啟動記錄中的外掛載入錯誤。其他版本可在套件目錄以 Windows PowerShell 執行 .\build.ps1；自訂位置可用 .\build.ps1 -MissionPlanner 'D:\Mission Planner'。需要 Windows .NET Framework 4.x 編譯器與 netstandard.dll。編譯成功會在套件目錄產生 DLL。
+
+二、確認既有線路與路由
+
+Jetson UART → Pixhawk 6C 的 MAVLink 串口 → Pixhawk 的數傳串口 → 空中與地面電台 → Mission Planner。
+本版假設飛控執行 ArduPilot。標準 Pixhawk 6C 的官方對照是 TELEM3 = USART2 = SERIAL5。請在板上確認型號、接頭絲印與線材去向；目前僅知道「疑似 TELEM3」。若實際連接其他接頭，請依該板的官方對照讀取對應參數。
+
+• 沿用已能收發的 UART。確認雙方 TX 接對方 RX、共地、電位相容，以及三線接法與實際流量控制相符。在 Mission Planner 讀取對應 SERIALx_PROTOCOL、SERIALx_BAUD，對照 Jetson UART 的實際鮑率。例如協定值 2 是 MAVLink 2，BAUD 參數 57 表示 57600。數傳端請另外按其既有鮑率核對。這兩個連接埠可使用不同鮑率。
+• 先用無線數傳連線至 Mission Planner 並選取飛控，讓飛控在數傳端收到地面站封包、學到地面站路由。記下飛控及地面站各自的 MAVLink system ID。範例的地面站預設 255、飛控預設 1；請依實際值調整。
+• Jetson 使用與飛控相同的 system ID 和獨立 component ID 191。GPS 基準取同一 system ID 的飛控元件 1。先確認 191 未被其他裝置使用。已有程式持有 UART 時，請將 send_estimate 整合到既有 MAVLink 寫入流程，統一管理封包序號與寫入，避免兩個程式爭用串口。
+• 傳送目的為地面站 system ID，target_component=0。ArduPilot 依已學到的路由轉送，飛控重開後需重新學習。private／禁止轉送、單播限制、封包簽章政策、電台過濾或滿載都可能使封包無法通過。範例產生未簽章封包；需要簽章的鏈路請使用現有已配置的傳送端。
+
+三、Jetson 端測試與實際輸入
+
+在 Jetson 的 Python 3 環境中安裝套件，將 jetson_send.py 複製到工作目錄。下列 /dev/ttyTHS1、57600、1、255 只是命令格式範例，請代換成已查明的值。
+
+    python3 -m pip install pymavlink pyserial
+    python3 jetson_send.py gps-offset --port /dev/ttyTHS1 --baud 57600 --vehicle 1 --gcs 255
+
+gps-offset 會被動等待同一串口上的 GPS_RAW_INT，收到飛控的有效 3D 定位才產生「向北 5 m」座標，每秒最多送 2 筆。請讓機體靜止、取消地圖離線測試；預期地面站顯示約 5 m。這一步連同機載 UART、飛控轉送及無線數傳一起測。若一直顯示 Waiting for GPS_RAW_INT，請查 Jetson 這一端實際收到的資料流；地面站有 GPS 資料不代表 Jetson 串口也有。程式不會主動要求飛控調整串流頻率。Ctrl+C 可停止。
+
+實際估計器請輸出已換算至 WGS84 的十進位「緯度,經度」，每筆一行，以即時產生且已 flush 的資料接入 stdin。禁止把像素、局部 ENU/NED 公尺或弧度直接當成經緯度。可先用單筆座標測格式：
+
+    echo '25.0330000,121.5654000' | python3 jetson_send.py stdin --port /dev/ttyTHS1 --baud 57600 --vehicle 1 --gcs 255
+
+上例只發一筆，約 3 秒後紅點消失。持續輸出時可把 echo 換成估計器的標準輸出。估計器失去定位時請停止送點；重複發送一個過期解會使地面站把它當成新資料。stdin 模式接受獨立座標，gps-offset 模式則故意依賴 GPS，僅供驗收。
+
+四、訊息選擇與封包契約
+
+Jetson 僅送標準 MAVLink V2_EXTENSION（訊息 ID 248），以本地實驗型別 48001 識別自訂資料。target_network=0。payload 是 249 bytes 的陣列，使用小端序；MAVLink 2 上線時可省略尾端零值。外掛與傳送端必須一起遵守下表。
+
+    位移   長度   內容
+    0      3      ASCII DPM（44 50 4D，十六進位）
+    3      1      格式版本 1
+    4      4      有號 int32，WGS84 緯度 × 10^7
+    8      4      有號 int32，WGS84 經度 × 10^7
+    12     237    補零
+
+這個容器沒有標準導航觀測語意。GPS_INPUT、ODOMETRY、VISION_POSITION_ESTIMATE 可供飛控定位管線使用，故本設計選用獨立顯示資料格式。外掛僅訂閱接收事件，Jetson 範例不送控制命令、參數寫入、心跳或定位注入訊息。無需修改 EKF、GPS 來源或飛控韌體。額外封包仍會使用路由處理時間及數傳頻寬；2 Hz 上限是範例設計值。48001 屬本地實驗範圍，需與同一網路其他自訂協定協調。
+
+五、外掛程式流程
+
+載入 → 在既有 FlightData.instance.gMapControl1 加入獨立 GMapOverlay → 在 Host.FDMenuMap 加入選單 → 啟動 WinForms UI 計時器。
+
+即時模式每 250 ms 檢查 Host.comPort 與目前選取的 sysid。連線或載具改變時先解除舊訂閱、清空樣本與軌跡，再接上新連線的 OnPacketReceived。接收回呼只在鎖內更新最新樣本，地圖的所有變更都在 UI 執行緒進行。
+
+    來源 system ID 等於選取載具？
+      ├─ 否 → 略過
+      └─ 是
+          ├─ 元件 1、GPS_RAW_INT → 驗證 fix_type ≥ 3 及經緯度範圍 → GPS 樣本；失去定位則清空
+          └─ 元件 191、V2_EXTENSION → 驗證 48001、DPM、版本及座標範圍 → 估計樣本
+
+UI 以單調時鐘計算距最後接收的時間。任一點超過 3 秒就隱藏該點；估計過期時也清除紅色軌跡。有效估計點改變位置時，軌跡最多保留最近 600 個地圖取樣點。有效 GPS 與估計的接收時間相差至多 1 秒才顯示偏差。測試模式會解除實際資料訂閱，改以地圖中心附近的模擬點驅動同一套顯示邏輯。
+
+偏差取兩個 WGS84 經緯度的球面水平距離，使用 haversine 公式及平均地球半徑 6,371,000 m，顯示至 0.1 m。藍點是 GPS_RAW_INT；Mission Planner 飛機圖示可能採用飛控融合後的位置，兩者可不同。數值反映地面站最近接收的兩筆樣本；兩端沒有對準量測時刻，也沒有校正電台排隊、演算法延遲、天線與相機間的安裝位移。移動中偏差會包含這些因素。軌跡存於記憶體。
+
+六、由近到遠排查
+
+• 離線測試失敗：先確認 DLL 載入及地圖右鍵選單，再核對宿主版本。
+• 只有藍點：在 Mission Planner 的 MAVLink Inspector 檢查目前載具下元件 191 的 V2_EXTENSION（248）。看不到該包時，依序確認 Jetson 送出、目的 GCS ID、地面站回傳心跳與 Pixhawk 路由、兩端串口協定、數傳傳輸。可見封包時，對照 type、來源 ID、DPM 版本與經緯度。
+• 只有紅點：檢查飛控元件 1 是否提供 GPS_RAW_INT，以及 fix_type 是否至少為 3。有效的 GLOBAL_POSITION_INT 不足以取代這項檢查。
+• 兩點距離異常：先將機體靜置並做 5 m 測試，再檢查緯經度順序、倍率、地圖座標基準、兩資料源的接收時間差。
+• 兩點都看不到：真實模式不會自動平移地圖。請將地圖移至測試地點，並確認在 Flight Data 選取正確的載具。
+
+七、查核依據與驗證界線
+
+Mission Planner 外掛基底與宿主 API：
+https://github.com/ArduPilot/MissionPlanner/blob/master/Plugin/Plugin.cs
+Mission Planner MAVLink 接收事件：
+https://github.com/ArduPilot/MissionPlanner/blob/master/ExtLibs/ArduPilot/Mavlink/MAVLinkInterface.cs
+本機 Mission Planner 1.3.83 隨附 plugins\example20-multiplepositions.cs 示範在 Flight Data 地圖加入圖層、訂閱封包與解析 GPS_RAW_INT。
+ArduPilot 路由規則與實作：
+https://ardupilot.org/dev/docs/mavlink-routing-in-ardupilot.html
+https://github.com/ArduPilot/ardupilot/blob/master/libraries/GCS_MAVLink/MAVLink_routing.cpp
+MAVLink 官方訊息欄位：
+https://mavlink.io/en/messages/common.html#V2_EXTENSION
+https://mavlink.io/en/messages/common.html#GPS_RAW_INT
+Pixhawk 6C 串口對照：
+https://ardupilot.org/copter/docs/common-holybro-pixhawk6C.html
+
+已驗證：使用本機 Mission Planner 1.3.83 的實際組件編譯 DLL；以 Python 傳送函式產生 MAVLink 2 封包，用 Mission Planner 的 MAVLink 解碼器解出封包並交給外掛，得到原始正負經緯度；向北 5 m 的外掛距離函式測例結果 5.000 m；Python 傳送函式拒絕越界值與 NaN。
+待現場驗證：外掛在 Mission Planner 視窗中的載入、右鍵操作和繪圖；Jetson 型號對應的 UART 裝置節點、實際接頭與鮑率；飛控版本、路由及電台負載；實際 GPS 更新率、演算法輸出與動態偏差。可依第一節、第三節順序分段驗收。
