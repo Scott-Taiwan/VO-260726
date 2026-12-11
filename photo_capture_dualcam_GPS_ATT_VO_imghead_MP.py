@@ -32,6 +32,7 @@ import time
 import photo_capture_dualcam_GPS_ATT_VO_imghead as P
 
 COMPANION_ID, MESSAGE_TYPE = 191, 48001          # fixed by DualPosition.cs
+VEHICLE_ID = 1                                   # our source system = the Pixhawk's SYSID_THISMAV (the plugin drops others)
 
 
 def dpm_payload(lat, lon):
@@ -47,7 +48,12 @@ class MpSender(threading.Thread):
     def __init__(self, conn, gcs, period_s, hold_s):
         super().__init__(name='mp-sender', daemon=True)
         from pymavlink.dialects.v20 import ardupilotmega as mav2      # v2: trailing zeros are not transmitted
-        self.mav = mav2.MAVLink(conn, srcSystem=conn.target_system, srcComponent=COMPANION_ID)
+        # Fixed ID, NOT conn.target_system: that is still 0 when the first heartbeat received is one the Pixhawk
+        # forwarded from Mission Planner (or a gimbal), and the plugin would then ignore every packet of the run.
+        self.mav = mav2.MAVLink(conn, srcSystem=VEHICLE_ID, srcComponent=COMPANION_ID)
+        if conn.target_system not in (0, VEHICLE_ID):
+            print(f"WARNING: the Pixhawk has system ID {conn.target_system}, but VO is sent as {VEHICLE_ID}: "
+                  f"Mission Planner will not show it (change VEHICLE_ID)")
         self.gcs, self.period_s, self.hold_s = gcs, period_s, hold_s
         self.cond = threading.Condition()
         self.pos, self.t_new, self.fresh, self.stopping = None, 0.0, False, False
