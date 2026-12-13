@@ -10,6 +10,8 @@ changed to the best combination found in the 2026-12-09 flight analysis
     every step direction. Roll / pitch from the Pixhawk are still used for the ground projection
     (--tilt body), and the relative altitude for the scale -- only the yaw source changes.
   * MOUNT YAW --mount-yaw1 default -7 deg (CAM1 image-up vs the nose; was 0).
+    --mount-yaw0 default -7 deg too (CAM0, since 2026-12-13; was 0): the 12/13 A and B analyses fitted -7.0 and
+    -8.1 deg, and the Jetson cam0 track with 0 needed a +6.9 deg turn on the first leg (RMSE 7.5 m).
   * NO GPS ALIGNMENT. The image heading is relative, so it is anchored ONCE to the compass: the circular
     mean of (compass - image heading) over the first --anchor-frames (20) VO steps flown horizontally
     (VO speed >= --anchor-min-speed 1 m/s) above --anchor-min-alt (10 m). After that the compass is not
@@ -790,7 +792,8 @@ def main():
     vog.add_argument('--tilt1', choices=['none', 'body', 'body_gimbal'], default='body',
                      help='attitude for the CAM1 ground projection (default body: hard-mounted; '
                           'use none when CAM1 is on a gimbal that keeps it level)')
-    vog.add_argument('--mount-yaw0', type=float, default=0.0, help='CAM0 image-up vs nose, degrees (default 0)')
+    vog.add_argument('--mount-yaw0', type=float, default=-7.0,
+                     help='CAM0 image-up vs nose, degrees (default -7: fitted -7.0 on 12/13A, -8.1 on 12/13B; was 0)')
     vog.add_argument('--mount-yaw1', type=float, default=-7.0,
                      help='CAM1 image-up vs nose, degrees (default -7, from the 2026-12-09 flights)')
     vog.add_argument('--heading', choices=['image', 'compass'], default='image',

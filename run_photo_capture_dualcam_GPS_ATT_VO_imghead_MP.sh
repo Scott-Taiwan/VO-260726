@@ -17,7 +17,7 @@
 #
 # Defaults = the 12/09A flight setup:
 #   --cam both --calib1 calib_cam1.json --exposure-ms 1 5 --shots 300 --interval 1 --self-check
-#   (VO defaults in the program: --mount-yaw1 -7 --heading image --anchor-frames 20
+#   (VO defaults in the program: --mount-yaw0 -7 --mount-yaw1 -7 --heading image --anchor-frames 20
 #    --anchor-min-alt 10 --anchor-min-speed 1 --origin-reset-alt 2)
 # Anything you add overrides the default of the same option.
 #
