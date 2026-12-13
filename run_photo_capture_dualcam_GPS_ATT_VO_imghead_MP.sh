@@ -6,6 +6,8 @@
 #   * CAM1 mount yaw -7 deg
 #   * no GPS alignment: the absolute heading is anchored ONCE to the mean compass over the first
 #     20 horizontal-flight VO steps (above 10 m, >= 1 m/s), then the compass is no longer used
+#   * VO origin = GPS position at TAKE-OFF (first photo >= 2 m, --origin-reset-alt), not at program start:
+#     moving the drone on the ground after starting no longer offsets the VO (20261213A: 17.6 m)
 # File names: NO gimbal angles any more; CAM1 photos get the VO position and its error vs GPS:
 #   PHOTO_<time>_<nn>_cam1_<lat>_<lon>_<relalt>m_R<roll>_P<pitch>_Y<yaw>_VO<vo_lat>_<vo_lon>_E<err>m.png
 #   (_VOfail = VO step failed, _VOskip = VO busy, _Enogps = no GPS to compare)
@@ -16,7 +18,7 @@
 # Defaults = the 12/09A flight setup:
 #   --cam both --calib1 calib_cam1.json --exposure-ms 1 5 --shots 300 --interval 1 --self-check
 #   (VO defaults in the program: --mount-yaw1 -7 --heading image --anchor-frames 20
-#    --anchor-min-alt 10 --anchor-min-speed 1)
+#    --anchor-min-alt 10 --anchor-min-speed 1 --origin-reset-alt 2)
 # Anything you add overrides the default of the same option.
 #
 # Usage:
@@ -24,6 +26,7 @@
 #   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh --shots 600           # longer flight
 #   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh --mount-yaw1 -5       # another measured mount yaw
 #   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh --heading compass     # old VO behaviour (comparison)
+#   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh --origin-reset-alt 0  # VO origin = first photo (old behaviour)
 #   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh --calib1 photo_obtained/calib/<run>/calib_cam1.json
 #   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh --no-self-check       # skip the camera self-check
 #   ./run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh help                  # list every parameter

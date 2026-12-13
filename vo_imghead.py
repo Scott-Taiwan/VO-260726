@@ -99,6 +99,16 @@ class ImageHeadingVO:
         self.anc_s = []                    # anchor samples: compass - psi
         self.anchor_locked = False
 
+    # ── take-off: new position origin ──
+    def reset_origin(self):
+        """Zero the cumulative track (both headings) so the VO position restarts at the CURRENT frame. The image
+        heading psi, the anchor samples and the previous frame are kept: only the position origin moves.
+        Called at take-off (photo_capture_dualcam_GPS_ATT_VO_imghead.py --origin-reset-alt): a move on the ground
+        after the program started (20261213A: carried 16.7 m, VO failed on almost every pair because the camera
+        was < 0.7 m above the ground) would otherwise stay in the VO position for the whole flight."""
+        self.cum_rel = np.zeros(2)
+        self.cum_compass = np.zeros(2)
+
     # ── anchor ──
     def anchor(self, compass_now):
         if self.anc_s:

@@ -40,6 +40,9 @@ def main():
     ap.add_argument('--anchor-frames', type=int, default=20)
     ap.add_argument('--anchor-min-alt', type=float, default=10.0)
     ap.add_argument('--anchor-min-speed', type=float, default=1.0)
+    ap.add_argument('--origin-reset-alt', type=float, default=2.0,
+                    help='as the live program: the first photo >= this relative altitude becomes the VO origin and '
+                         'the scoring starts there (default 2; 0 = never, scored from the first photo)')
     ap.add_argument('--out', default=None)
     ap.add_argument('--quiet', action='store_true')
     a = ap.parse_args()
@@ -65,6 +68,7 @@ def main():
     rows.sort(key=lambda r: int(r['shot']))
     out_path = a.out or os.path.join(a.folder, f'vo_imghead_replay_cam{a.cam}.csv')
     lat0 = lon0 = t_prev = None
+    reset_done = False
     res, ms = [], []
     with open(out_path, 'w', newline='') as f:
         w = csv.writer(f)
@@ -82,6 +86,14 @@ def main():
             lat, lon = float(r['lat']), float(r['lon'])
             if lat0 is None:
                 lat0, lon0 = lat, lon
+            if a.origin_reset_alt > 0 and not reset_done and float(r['rel_alt_m']) >= a.origin_reset_alt:
+                reset_done = True                         # take-off: new origin, scoring restarts here
+                vo.reset_origin()
+                o.update(cum_ne=np.zeros(2), cum_ne_image=np.zeros(2), cum_ne_compass=np.zeros(2))
+                lat0, lon0 = lat, lon
+                res.clear()
+                if not a.quiet:
+                    print(f"shot {r['shot']:>3}: take-off ({float(r['rel_alt_m']):.1f} m) -> VO origin reset, scoring starts here")
             gp = ne(lat0, lon0, lat, lon)
             e = float(np.linalg.norm(o['cum_ne'] - gp))
             res.append((int(r['shot']), float(r['rel_alt_m']), o['cum_ne_image'], o['cum_ne_compass'], gp, o))

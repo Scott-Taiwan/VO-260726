@@ -34,6 +34,14 @@ changed to the best combination found in the 2026-12-09 flight analysis
     Replay of 12/09 A and B, cam1, no GPS used: RMSE 1.7 m / 2.0 m (old program: 7.65 m on A).
   * --heading compass gives the old behaviour (compass yaw + mount yaw) for comparison; vo_log.csv
     always also logs the compass-heading track (vo_cmp_cum_*) next to the image-heading one.
+  * ORIGIN RESET AT TAKE-OFF (--origin-reset-alt, default 2 m; added after the 2026-12-13A analysis): the VO
+    position starts at the GPS position of the FIRST photo at or above this relative altitude, not of the first
+    photo of the run. On 12/13A the drone was carried 16.7 m on the ground after the start; with the camera
+    < 0.7 m above the ground almost every VO pair failed, so the VO position kept a 17.6 m offset for the whole
+    flight (VO itself, re-zeroed at take-off: RMSE 0.96 m). The image heading and the anchor are NOT reset.
+    Before take-off the VO runs as before (shown, logged), it is simply discarded at the reset.
+    vo_log.csv column origin_reset = 1 on the take-off photo; from it on vo_cum_* / gps_cum_* / cum_err_m are
+    relative to the take-off point. --origin-reset-alt 0 = old behaviour.
   * vo_log.csv new columns: compass_deg, heading_deg (image heading used), anchor_deg, anchor_n,
     anchor_locked, vo_cmp_cum_north_m / vo_cmp_cum_east_m. vo_cum_* is the track of the selected --heading.
 
@@ -538,7 +546,8 @@ VO_FIELDS = ['shot', 'cam', 'file', 'photo_file', 'prev_file', 'dt_s', 'tilt_mod
              'vo_ok', 'reason', 'compass_deg', 'heading_deg', 'anchor_deg', 'anchor_n', 'anchor_locked',
              'vo_north_m', 'vo_east_m', 'vo_step_m', 'gps_north_m', 'gps_east_m', 'gps_step_m',
              'step_err_m', 'vo_cum_north_m', 'vo_cum_east_m', 'vo_cmp_cum_north_m', 'vo_cmp_cum_east_m',
-             'gps_cum_north_m', 'gps_cum_east_m', 'cum_err_m', 'vo_lat', 'vo_lon', 'fit_scale', 'fit_rot_deg', 'proc_ms']
+             'gps_cum_north_m', 'gps_cum_east_m', 'cum_err_m', 'vo_lat', 'vo_lon', 'fit_scale', 'fit_rot_deg', 'proc_ms',
+             'origin_reset']
 
 
 def latlon_from_ne(p0, ne):
@@ -567,9 +576,12 @@ class LiveVO(threading.Thread):
     """Background VO: one queue item per saved photo of a calibrated camera; one ImageHeadingVO per camera."""
 
     def __init__(self, calibs, tilt, mount_yaw, ground_offset_m, n_features, max_ray_deg, min_inliers, csv_path,
-                 heading='image', anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0, out_dir=None):
+                 heading='image', anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0, out_dir=None,
+                 origin_reset_alt=2.0):
         super().__init__(name='live-vo', daemon=True)
         self.calibs, self.tilt, self.heading = calibs, tilt, heading
+        self.origin_reset_alt = origin_reset_alt         # <= 0: never (origin = first photo, old behaviour)
+        self.origin_reset = {}                           # sid -> shot at which the origin was moved (take-off)
         self.out_dir = out_dir or os.path.dirname(os.path.abspath(csv_path))   # where the photos are (renamed)
         self.core = {sid: ImageHeadingVO(c, pixels_to_rays, tilt=tilt[sid], mount_yaw=mount_yaw[sid],
                                          ground_offset_m=ground_offset_m, n_features=n_features,
@@ -627,7 +639,21 @@ class LiveVO(threading.Thread):
             self.start_pos[sid] = pos
         dt = (t_shot - prev[2]) if prev else 1.0
         o = self.core[sid].process(gray, pos[3] if pos is not None else None, att, gim, dt=dt)
-        # VO position (lat/lon) = GPS of this camera's first photo + cumulative VO track; error vs this photo's GPS
+        # take-off: the first photo at or above --origin-reset-alt becomes the new VO origin (its GPS position), so
+        # whatever happened on the ground (carried to the take-off spot, pushed, turned) is not in the VO position
+        reset_now = (self.origin_reset_alt > 0 and sid not in self.origin_reset and pos is not None
+                     and pos[3] >= self.origin_reset_alt)
+        if reset_now:
+            p_old = self.start_pos.get(sid)
+            off = None if p_old is None else float(np.linalg.norm(o['cum_ne'] - ne_from_latlon(p_old, pos)))
+            self.core[sid].reset_origin()
+            o.update(cum_ne=np.zeros(2), cum_ne_image=np.zeros(2), cum_ne_compass=np.zeros(2))
+            self.start_pos[sid] = pos
+            self.origin_reset[sid] = shot
+            print(f"   VO cam{sid}: take-off at shot {shot} (rel_alt {pos[3]:.1f} m >= {self.origin_reset_alt:g} m): "
+                  f"VO origin reset to this GPS position" + ('' if off is None else f" (error before the reset {off:.1f} m)"))
+        # VO position (lat/lon) = GPS of the origin photo (this camera's first photo, from take-off on the take-off
+        # photo) + cumulative VO track; error vs this photo's GPS
         p0 = self.start_pos.get(sid)
         vo_ll = latlon_from_ne(p0, o['cum_ne']) if p0 is not None else None
         cum_err = None
@@ -643,7 +669,8 @@ class LiveVO(threading.Thread):
                     compass_deg=fmt(att['yaw'] if att else None, '.2f'), heading_deg=f"{o['heading_deg']:.2f}",
                     anchor_deg=f"{o['anchor_deg']:.2f}", anchor_n=o['anchor_n'], anchor_locked=int(o['anchor_locked']),
                     vo_cum_north_m=f"{o['cum_ne'][0]:.2f}", vo_cum_east_m=f"{o['cum_ne'][1]:.2f}",
-                    vo_cmp_cum_north_m=f"{o['cum_ne_compass'][0]:.2f}", vo_cmp_cum_east_m=f"{o['cum_ne_compass'][1]:.2f}")
+                    vo_cmp_cum_north_m=f"{o['cum_ne_compass'][0]:.2f}", vo_cmp_cum_east_m=f"{o['cum_ne_compass'][1]:.2f}",
+                    origin_reset=int(reset_now))
         if pos is not None:
             base['h_m'] = f"{pos[3]:.2f}"
         if prev is not None:
@@ -693,6 +720,9 @@ class LiveVO(threading.Thread):
             if st['cum_err'] is not None:
                 line += f"; final position error vs GPS {st['cum_err']:.2f} m"
             c = self.core[sid]
+            if self.origin_reset_alt > 0:
+                line += (f"; origin reset at take-off shot {self.origin_reset[sid]}" if sid in self.origin_reset
+                         else f"; origin NOT reset (never >= {self.origin_reset_alt:g} m)")
             line += (f"; heading anchor {'LOCKED' if c.anchor_locked else 'NOT locked'} "
                      f"({len(c.anc_s)}/{c.anchor_frames} samples)")
             print(line)
@@ -756,6 +786,10 @@ def main():
     vog.add_argument('--anchor-min-speed', type=float, default=1.0,
                      help='image heading: anchor samples only while VO speed >= this, m/s (default 1; '
                           'i.e. flying, not hovering or climbing)')
+    vog.add_argument('--origin-reset-alt', type=float, default=2.0,
+                     help='take-off: the first photo at or above this relative altitude (m) becomes the VO origin '
+                          '(its GPS position), so moving the drone on the ground after the start is not in the VO '
+                          'position (default 2; 0 = never, origin = first photo as before)')
     vog.add_argument('--ground-offset-m', type=float, default=0.3,
                      help='camera height above the ground at the take-off point, added to relative altitude (default 0.3)')
     vog.add_argument('--vo-features', type=int, default=2000, help='SIFT features per image (default 2000)')
@@ -871,12 +905,15 @@ def main():
         vo = LiveVO(calibs, {0: args.tilt0, 1: args.tilt1}, {0: args.mount_yaw0, 1: args.mount_yaw1},
                     args.ground_offset_m, args.vo_features, args.vo_max_ray_deg, args.vo_min_inliers,
                     os.path.join(out_dir, 'vo_log.csv'), heading=args.heading, anchor_frames=args.anchor_frames,
-                    anchor_min_alt=args.anchor_min_alt, anchor_min_speed=args.anchor_min_speed, out_dir=out_dir)
+                    anchor_min_alt=args.anchor_min_alt, anchor_min_speed=args.anchor_min_speed, out_dir=out_dir,
+                    origin_reset_alt=args.origin_reset_alt)
         vo.start()
         print(f"Live VO on {', '.join(f'CAM{s}' for s in calibs)} -> vo_log.csv  heading={args.heading}  "
               f"mount yaw: " + ', '.join(f"CAM{s} {getattr(args, f'mount_yaw{s}'):+.1f} deg" for s in calibs) +
               (f"  anchor: {args.anchor_frames} steps >= {args.anchor_min_speed:g} m/s above {args.anchor_min_alt:g} m"
-               if args.heading == 'image' else ''))
+               if args.heading == 'image' else '') +
+              (f"  origin: reset at take-off (first photo >= {args.origin_reset_alt:g} m)" if args.origin_reset_alt > 0
+               else "  origin: first photo (no take-off reset)"))
 
     caps = {}  # sensor_id -> VideoCapture
     try:

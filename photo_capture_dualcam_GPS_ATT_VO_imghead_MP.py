@@ -12,7 +12,9 @@ GPS_INPUT, so the EKF / GPS / flight control of the Pixhawk never use it.
 A new VO position goes out as soon as it is computed, and the newest one is repeated every --mp-period-s because
 the plugin erases the red line after 3 s without a packet. A VO step that FAILED gives no new position; after
 --mp-hold-s without any new one the sending stops (the red dot and line then disappear: VO is lost).
-The VO track starts at the GPS position of the first photo, so start the program ON THE GROUND with a GPS fix.
+The VO track starts at the GPS position of the first photo and is moved, ONCE, to the GPS position of the take-off
+photo (first photo >= --origin-reset-alt, default 2 m): on the map the red dot jumps onto the drone at take-off.
+Start the program ON THE GROUND with a GPS fix.
 
 Extra options (all other options: see the program above; `--help` lists them too):
   --mp-cam 0|1        camera whose VO is shown (default 1; it needs --calib0 / --calib1)
@@ -174,7 +176,8 @@ def main():
         def _row(self, **kv):                          # called once per photo, with that photo's final VO result
             super()._row(**kv)
             first = not kv.get('prev_file')            # first photo: VO = GPS start point
-            if state['tx'] is not None and kv.get('cam') == a.mp_cam and kv.get('vo_lat') and (kv.get('vo_ok') or first):
+            reset = kv.get('origin_reset') == 1          # take-off photo: VO = GPS there (new origin), even if its step failed
+            if state['tx'] is not None and kv.get('cam') == a.mp_cam and kv.get('vo_lat') and (kv.get('vo_ok') or first or reset):
                 state['tx'].update(float(kv['vo_lat']), float(kv['vo_lon']))
 
     P.connect_pixhawk, P.LiveVO = connect, LiveVOtoMP

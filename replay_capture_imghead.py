@@ -48,6 +48,8 @@ def main():
     ap.add_argument('--anchor-min-alt', type=float, default=10.0)
     ap.add_argument('--anchor-min-speed', type=float, default=1.0)
     ap.add_argument('--ground-offset-m', type=float, default=0.3)
+    ap.add_argument('--origin-reset-alt', type=float, default=2.0,
+                    help='VO origin moved to the first photo >= this relative altitude (default 2; 0 = never)')
     a = ap.parse_args()
     if os.path.exists(a.dst):
         sys.exit(f"ERROR: {a.dst} already exists -- give a new folder")
@@ -55,16 +57,23 @@ def main():
     calib = P.load_calib(calib_path)
 
     # 1-2. copy photos without the gimbal part, new photo_log.csv
-    found = {}
+    found, by_shot = {}, {}
     for d in (a.src, os.path.join(a.src, 'cam0'), os.path.join(a.src, 'cam1')):
         for f in glob.glob(os.path.join(d, 'PHOTO_*.png')):
             found[os.path.basename(f)] = f
+            parts = os.path.basename(f).split('_')               # PHOTO_<time>_<shot>_cam<N>_...
+            by_shot[(int(parts[2]), parts[3])] = f
+    # a folder written by the imghead programs holds the photos renamed after VO (..._VO<lat>_<lon>_E<err>m.png),
+    # photo_log.csv the name at save time: find those by shot + camera, copy them under the save-time name
     rows = list(csv.DictReader(open(os.path.join(a.src, 'photo_log.csv'), encoding='utf-8-sig')))
     os.makedirs(a.dst)
     kept = []
     for r in rows:
         if r['file'] not in found:
-            continue
+            f = by_shot.get((int(r['shot']), f"cam{r['cam']}"))
+            if f is None:
+                continue
+            found[r['file']] = f
         new = GIMBAL_PART.sub('', r['file'])
         shutil.copy2(found[r['file']], os.path.join(a.dst, new))
         r['file'] = new
@@ -86,7 +95,8 @@ def main():
     mount[a.cam] = a.mount_yaw
     vo = P.LiveVO({a.cam: calib}, tilt, mount, a.ground_offset_m, 2000, 70.0, 20,
                   os.path.join(a.dst, 'vo_log.csv'), heading=a.heading, anchor_frames=a.anchor_frames,
-                  anchor_min_alt=a.anchor_min_alt, anchor_min_speed=a.anchor_min_speed, out_dir=a.dst)
+                  anchor_min_alt=a.anchor_min_alt, anchor_min_speed=a.anchor_min_speed, out_dir=a.dst,
+                  origin_reset_alt=a.origin_reset_alt)
     vo.start()
     cam_rows = sorted((r for r in kept if int(r['cam']) == a.cam), key=lambda r: int(r['shot']))
     print(f"live VO on cam{a.cam}: {len(cam_rows)} photos, mount yaw {a.mount_yaw:+.1f} deg, heading {a.heading}, "
