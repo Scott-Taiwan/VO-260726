@@ -2,8 +2,8 @@
 # Launch photo_capture_nopx.py in the background: camera only, NO Pixhawk wait,
 # NO VO/displacement calculation -- just saves photos.
 # Takes one photo every 2 s, 10 shots, then exits (about 20 s total).
-# Keeps running even if the SSH session / terminal that started it closes.
-# Output is shown live in this terminal AND saved under logs/.
+# Keeps running even if the SSH session / terminal that started it closes or hangs:
+# output goes ONLY to logs/*.log; the terminal just follows it with tail -f (Ctrl+C = stop watching).
 #
 # Usage:
 #   ./run_photo_capture_nopx.sh                          # 10 shots, every 2 s
@@ -101,19 +101,21 @@ done
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/photo_capture_nopx_$(date +%Y%m%d_%H%M%S).log"
 
-# `> >(tee ...)` (not `| tee`) keeps $! as python3's own PID, not tee's, so
-# stop/status target the right process. tee also mirrors output to this
-# terminal while it's open; once the terminal closes, the log file still
-# gets everything: tee ignores SIGHUP, and --output-error=warn makes it keep
-# writing the log after the terminal write starts failing (instead of dying
-# and taking python3 down with a broken pipe).
+# python3 writes ONLY to the log file -- never to the terminal, not even through tee.
+# 20261213B: the output went through `tee` to the SSH terminal as well; the terminal
+# stalled (connection hung, not closed) 3 s before take-off, tee blocked writing to
+# it, python3's print() filled the 64 KiB pipe to tee and then blocked -> photos,
+# VO and the Mission Planner feed all froze at 50 m in the air, and the log file
+# stopped at shot 72. A plain file write cannot block on the network.
+# The live view below is a separate `tail -f` reading the file: if the terminal
+# stalls or closes, only tail is affected.
 # set -m (job control): without it, bash starts `&` jobs in a script with
 # SIGINT *ignored*, and Python inherits that -- so `stop`'s kill -INT would
 # be silently dropped and never reach the KeyboardInterrupt/cap.release()
-# cleanup. Job control also puts python3 in its own process group.
+# cleanup. Job control also puts python3 in its own process group, so Ctrl+C
+# in this terminal stops the tail below, not the program.
 set -m
-nohup python3 -u "$PROGRAM" "${DEFAULT_ARGS[@]}" "$@" \
-    > >(trap '' HUP; tee -a --output-error=warn "$LOG_FILE") 2>&1 < /dev/null &
+nohup python3 -u "$PROGRAM" "${DEFAULT_ARGS[@]}" "$@" > "$LOG_FILE" 2>&1 < /dev/null &
 PID=$!
 disown
 
@@ -122,6 +124,10 @@ echo "$LOG_FILE" > "$PID_FILE.log"
 
 echo "Started $PROGRAM in the background (PID $PID)."
 echo "Log:            $LOG_FILE"
-echo "Follow output:  tail -f $LOG_FILE"
 echo "Check status:   $0 status"
 echo "Stop it early:  $0 stop"
+echo "Showing the log live below -- Ctrl+C stops WATCHING only, the program keeps running."
+echo "Watch again:    tail -f $LOG_FILE"
+echo
+# --pid: tail exits by itself when the program ends.
+tail -n +1 -f --pid="$PID" "$LOG_FILE" || true
