@@ -42,6 +42,10 @@ changed to the best combination found in the 2026-12-09 flight analysis
     Before take-off the VO runs as before (shown, logged), it is simply discarded at the reset.
     vo_log.csv column origin_reset = 1 on the take-off photo; from it on vo_cum_* / gps_cum_* / cum_err_m are
     relative to the take-off point. --origin-reset-alt 0 = old behaviour.
+  * FAILED STEP -> COMPASS CHANGE (default on, --no-yaw-bridge = off): once the anchor window has started, a VO
+    step that fails adds the compass yaw CHANGE between its two photos to the image heading, so a turn during a
+    failed second is not lost for the rest of the flight (the compass is otherwise not used after the anchor).
+    Only the change is used, so a constant compass offset does not get in. vo_log.csv column yaw_bridge_deg.
   * vo_log.csv new columns: compass_deg, heading_deg (image heading used), anchor_deg, anchor_n,
     anchor_locked, vo_cmp_cum_north_m / vo_cmp_cum_east_m. vo_cum_* is the track of the selected --heading.
 
@@ -547,7 +551,7 @@ VO_FIELDS = ['shot', 'cam', 'file', 'photo_file', 'prev_file', 'dt_s', 'tilt_mod
              'vo_north_m', 'vo_east_m', 'vo_step_m', 'gps_north_m', 'gps_east_m', 'gps_step_m',
              'step_err_m', 'vo_cum_north_m', 'vo_cum_east_m', 'vo_cmp_cum_north_m', 'vo_cmp_cum_east_m',
              'gps_cum_north_m', 'gps_cum_east_m', 'cum_err_m', 'vo_lat', 'vo_lon', 'fit_scale', 'fit_rot_deg', 'proc_ms',
-             'origin_reset']
+             'origin_reset', 'yaw_bridge_deg']
 
 
 def latlon_from_ne(p0, ne):
@@ -577,7 +581,7 @@ class LiveVO(threading.Thread):
 
     def __init__(self, calibs, tilt, mount_yaw, ground_offset_m, n_features, max_ray_deg, min_inliers, csv_path,
                  heading='image', anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0, out_dir=None,
-                 origin_reset_alt=2.0):
+                 origin_reset_alt=2.0, fail_yaw_bridge=True):
         super().__init__(name='live-vo', daemon=True)
         self.calibs, self.tilt, self.heading = calibs, tilt, heading
         self.origin_reset_alt = origin_reset_alt         # <= 0: never (origin = first photo, old behaviour)
@@ -587,7 +591,7 @@ class LiveVO(threading.Thread):
                                          ground_offset_m=ground_offset_m, n_features=n_features,
                                          max_ray_deg=max_ray_deg, min_inliers=min_inliers, heading=heading,
                                          anchor_frames=anchor_frames, anchor_min_alt=anchor_min_alt,
-                                         anchor_min_speed=anchor_min_speed)
+                                         anchor_min_speed=anchor_min_speed, fail_yaw_bridge=fail_yaw_bridge)
                      for sid, c in calibs.items()}
         self.q = queue.Queue(maxsize=8)
         self.prev = {}                                   # sid -> (shot, file, t, pos) of the previous frame
@@ -670,7 +674,7 @@ class LiveVO(threading.Thread):
                     anchor_deg=f"{o['anchor_deg']:.2f}", anchor_n=o['anchor_n'], anchor_locked=int(o['anchor_locked']),
                     vo_cum_north_m=f"{o['cum_ne'][0]:.2f}", vo_cum_east_m=f"{o['cum_ne'][1]:.2f}",
                     vo_cmp_cum_north_m=f"{o['cum_ne_compass'][0]:.2f}", vo_cmp_cum_east_m=f"{o['cum_ne_compass'][1]:.2f}",
-                    origin_reset=int(reset_now))
+                    origin_reset=int(reset_now), yaw_bridge_deg=fmt(o.get('yaw_bridge_deg'), '.2f'))
         if pos is not None:
             base['h_m'] = f"{pos[3]:.2f}"
         if prev is not None:
@@ -693,7 +697,8 @@ class LiveVO(threading.Thread):
         if not o['ok']:
             if prev is not None:
                 st['fail'] += 1
-                print(f"   VO cam{sid} shot {shot}: FAILED ({o['reason']})")
+                btxt = '' if o.get('yaw_bridge_deg') is None else f"; heading kept by compass change {o['yaw_bridge_deg']:+.1f} deg"
+                print(f"   VO cam{sid} shot {shot}: FAILED ({o['reason']}){btxt}")
             self._row(**base, proc_ms=f"{(time.time() - t0) * 1000:.0f}")
             return
         step = o['step_ne']
@@ -723,6 +728,8 @@ class LiveVO(threading.Thread):
             if self.origin_reset_alt > 0:
                 line += (f"; origin reset at take-off shot {self.origin_reset[sid]}" if sid in self.origin_reset
                          else f"; origin NOT reset (never >= {self.origin_reset_alt:g} m)")
+            if c.n_yaw_bridged:
+                line += f"; {c.n_yaw_bridged} failed steps bridged by the compass change (total {c.yaw_bridged_deg:+.1f} deg)"
             line += (f"; heading anchor {'LOCKED' if c.anchor_locked else 'NOT locked'} "
                      f"({len(c.anc_s)}/{c.anchor_frames} samples)")
             print(line)
@@ -790,6 +797,9 @@ def main():
                      help='take-off: the first photo at or above this relative altitude (m) becomes the VO origin '
                           '(its GPS position), so moving the drone on the ground after the start is not in the VO '
                           'position (default 2; 0 = never, origin = first photo as before)')
+    vog.add_argument('--no-yaw-bridge', dest='yaw_bridge', action='store_false',
+                     help='image heading: do NOT add the compass yaw change to the image heading when a VO step fails '
+                          '(default: added once the anchor window has started, so a turn during a failed step is kept)')
     vog.add_argument('--ground-offset-m', type=float, default=0.3,
                      help='camera height above the ground at the take-off point, added to relative altitude (default 0.3)')
     vog.add_argument('--vo-features', type=int, default=2000, help='SIFT features per image (default 2000)')
@@ -906,14 +916,16 @@ def main():
                     args.ground_offset_m, args.vo_features, args.vo_max_ray_deg, args.vo_min_inliers,
                     os.path.join(out_dir, 'vo_log.csv'), heading=args.heading, anchor_frames=args.anchor_frames,
                     anchor_min_alt=args.anchor_min_alt, anchor_min_speed=args.anchor_min_speed, out_dir=out_dir,
-                    origin_reset_alt=args.origin_reset_alt)
+                    origin_reset_alt=args.origin_reset_alt, fail_yaw_bridge=args.yaw_bridge)
         vo.start()
         print(f"Live VO on {', '.join(f'CAM{s}' for s in calibs)} -> vo_log.csv  heading={args.heading}  "
               f"mount yaw: " + ', '.join(f"CAM{s} {getattr(args, f'mount_yaw{s}'):+.1f} deg" for s in calibs) +
               (f"  anchor: {args.anchor_frames} steps >= {args.anchor_min_speed:g} m/s above {args.anchor_min_alt:g} m"
                if args.heading == 'image' else '') +
               (f"  origin: reset at take-off (first photo >= {args.origin_reset_alt:g} m)" if args.origin_reset_alt > 0
-               else "  origin: first photo (no take-off reset)"))
+               else "  origin: first photo (no take-off reset)") +
+              ('' if args.heading != 'image' else
+               f"  failed step: heading {'kept by the compass change' if args.yaw_bridge else 'NOT bridged'}"))
 
     caps = {}  # sensor_id -> VideoCapture
     try:

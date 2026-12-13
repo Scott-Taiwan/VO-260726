@@ -24,6 +24,10 @@ What is new (flight 2026-12-09A analysis, fig8_vo_imghead_zh.png):
      running mean of the samples collected so far is used (and before the first one, the current
      compass) -- the cumulative track is always (anchor rotation) x (track in the psi_rel frame), so
      when the anchor settles the whole track is rotated consistently.
+  4. FAILED STEP -> COMPASS CHANGE (fail_yaw_bridge, default on; added 2026-12-13): once the anchor window has
+     started, a step whose matching fails adds the compass yaw CHANGE between the two photos to psi, so a turn
+     during a failed second is not lost for the rest of the flight. Only the change is used, so a constant
+     compass offset never enters psi. The position of a failed step is still not moved.
 GPS is never used for the VO; it is only logged next to it for comparison.
 """
 import math
@@ -83,7 +87,7 @@ class ImageHeadingVO:
 
     def __init__(self, calib, pixels_to_rays, tilt='body', mount_yaw=-7.0, ground_offset_m=0.3,
                  n_features=2000, max_ray_deg=70.0, min_inliers=20, heading='image',
-                 anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0):
+                 anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0, fail_yaw_bridge=True):
         self.cal, self.p2r = calib, pixels_to_rays
         self.tilt, self.mount_yaw, self.heading = tilt, mount_yaw, heading
         self.ground_offset_m, self.min_inliers = ground_offset_m, min_inliers
@@ -98,6 +102,10 @@ class ImageHeadingVO:
         self.cum_compass = np.zeros(2)     # heading='compass' track (old program behaviour, + mount yaw)
         self.anc_s = []                    # anchor samples: compass - psi
         self.anchor_locked = False
+        self.fail_yaw_bridge = fail_yaw_bridge   # failed step after the anchor window started: psi += compass change
+        self._prev_att = None
+        self.yaw_bridged_deg = 0.0         # total heading change taken from the compass on failed steps
+        self.n_yaw_bridged = 0
 
     # ── take-off: new position origin ──
     def reset_origin(self):
@@ -128,6 +136,7 @@ class ImageHeadingVO:
         cur = {'pts': pts, 'des': des, 'rays': self.p2r(pts, self.cal) if len(pts) else np.zeros((0, 3)),
                'h': None if rel_alt is None else max(rel_alt + self.ground_offset_m, 0.5), 'att': att, 'gim': gim}
         prev, self.prev = self.prev, cur
+        self._prev_att = None if prev is None else prev['att']
         out = dict(ok=False, reason='', matches=0, inliers=0)
         if prev is None:
             out['reason'] = 'first frame'
@@ -183,7 +192,23 @@ class ImageHeadingVO:
                 self.anchor_locked = True
         return self._finish(out, att)
 
+    def _bridge_yaw(self, out, att):
+        """A failed step measures no image rotation, so a turn during that second would be missing from psi for the
+        rest of the flight (after the anchor the compass is not used any more). Bridge it with the CHANGE of the
+        compass yaw between the two photos -- only the difference: a constant compass offset (12/09, 12/13: ~5 deg
+        after the first turn) does not get into psi this way. Only once the anchor window has started: before
+        that the heading is the current compass anyway (anchor = compass - psi), so psi errors there cancel."""
+        if (not self.fail_yaw_bridge or out.get('ok') or out.get('reason') == 'first frame' or not self.anc_s
+                or att is None or self._prev_att is None):
+            return
+        d = wrap180(att['yaw'] - self._prev_att['yaw'])
+        self.psi += d
+        self.yaw_bridged_deg += d
+        self.n_yaw_bridged += 1
+        out['yaw_bridge_deg'] = d
+
     def _finish(self, out, att):
+        self._bridge_yaw(out, att)
         comp = att['yaw'] if att else 0.0
         anc = self.anchor(comp)
         R = rot2(anc)
