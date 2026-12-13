@@ -27,10 +27,15 @@ What is new (flight 2026-12-09A analysis, fig8_vo_imghead_zh.png):
   4. FAILED STEP -> COMPASS CHANGE (fail_yaw_bridge, default on; added 2026-12-13): once the anchor window has
      started, a step whose matching fails adds the compass yaw CHANGE between the two photos to psi, so a turn
      during a failed second is not lost for the rest of the flight. Only the change is used, so a constant
-     compass offset never enters psi. The position of a failed step is still not moved.
+     compass offset never enters psi.
+  5. FAILED STEP -> MEAN VELOCITY (fail_fill, default on): in flight (>= anchor_min_alt) a failed step moves the
+     position by the mean velocity of the last fill_window (3) good steps x its dt, for at most fill_max_s (3) s
+     in a row; after that the position is held until VO recovers. No double counting: the next good step is matched against
+     THIS photo, so it measures only the following interval.
 GPS is never used for the VO; it is only logged next to it for comparison.
 """
 import math
+from collections import deque
 
 import cv2
 import numpy as np
@@ -87,7 +92,8 @@ class ImageHeadingVO:
 
     def __init__(self, calib, pixels_to_rays, tilt='body', mount_yaw=-7.0, ground_offset_m=0.3,
                  n_features=2000, max_ray_deg=70.0, min_inliers=20, heading='image',
-                 anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0, fail_yaw_bridge=True):
+                 anchor_frames=20, anchor_min_alt=10.0, anchor_min_speed=1.0, fail_yaw_bridge=True,
+                 fail_fill=True, fill_window=3, fill_max_s=3.0):
         self.cal, self.p2r = calib, pixels_to_rays
         self.tilt, self.mount_yaw, self.heading = tilt, mount_yaw, heading
         self.ground_offset_m, self.min_inliers = ground_offset_m, min_inliers
@@ -106,6 +112,12 @@ class ImageHeadingVO:
         self._prev_att = None
         self.yaw_bridged_deg = 0.0         # total heading change taken from the compass on failed steps
         self.n_yaw_bridged = 0
+        # failed step -> position moved by the mean velocity of the last good steps (see _fill)
+        self.fail_fill, self.fill_max_s = fail_fill, fill_max_s
+        self._recent = deque(maxlen=fill_window)   # (step_rel, step_cmp, dt) of the last good steps
+        self._gap_s = 0.0                  # seconds filled since the last good step
+        self._dt, self._prev_h = 1.0, None
+        self.n_filled, self.filled_m = 0, 0.0
 
     # ── take-off: new position origin ──
     def reset_origin(self):
@@ -137,6 +149,7 @@ class ImageHeadingVO:
                'h': None if rel_alt is None else max(rel_alt + self.ground_offset_m, 0.5), 'att': att, 'gim': gim}
         prev, self.prev = self.prev, cur
         self._prev_att = None if prev is None else prev['att']
+        self._dt, self._prev_h = dt, None if prev is None else prev['h']
         out = dict(ok=False, reason='', matches=0, inliers=0)
         if prev is None:
             out['reason'] = 'first frame'
@@ -185,6 +198,8 @@ class ImageHeadingVO:
         self.cum_compass += step_cmp
         self.psi -= rot
         out.update(ok=True, rot_deg=rot, scale=scale, step_rel=step_rel)
+        self._recent.append((step_rel, step_cmp, max(dt, 1e-3)))
+        self._gap_s = 0.0
         # anchor window: horizontal flight above anchor_min_alt
         if not self.anchor_locked and cur['h'] >= self.anchor_min_alt and np.linalg.norm(step_rel) >= self.anchor_min_speed * max(dt, 1e-3):
             self.anc_s.append(wrap180(att['yaw'] - self.psi))
@@ -207,8 +222,32 @@ class ImageHeadingVO:
         self.n_yaw_bridged += 1
         out['yaw_bridge_deg'] = d
 
+    def _fill(self, out):
+        """A failed step leaves no displacement: at 2 m/s every failed second is 2 m missing from the track. Fill it
+        with the MEAN velocity of the last fill_window good steps x this step's dt (fixed psi frame, so a heading
+        change does not matter). The mean, not the last step or an acceleration extrapolation: single VO steps
+        zig-zag by ~1 m sideways from one second to the next (it cancels in the track), and extrapolating from
+        the last two steps amplified that into wrong directions (12/13A replay with forced failures).
+        Only in flight (previous frame >= anchor_min_alt: on the ground / in the climb the drone hardly moves
+        sideways and those steps are not trustworthy), only with >= 2 good steps of history, and only for
+        fill_max_s seconds in a row: after that the position is held until VO recovers.
+        Known weakness: a failure while braking into a corner is filled at the cruise speed (overshoot ~2-3 m)."""
+        if (not self.fail_fill or out.get('ok') or out.get('reason') == 'first frame' or len(self._recent) < 2
+                or self._prev_h is None or self._prev_h < self.anchor_min_alt or self._gap_s + self._dt > self.fill_max_s + 1e-6):
+            return
+        T = sum(x[2] for x in self._recent)
+        f_rel = sum(x[0] for x in self._recent) / T * self._dt
+        f_cmp = sum(x[1] for x in self._recent) / T * self._dt
+        self.cum_rel += f_rel
+        self.cum_compass += f_cmp
+        self._gap_s += self._dt
+        self.n_filled += 1
+        self.filled_m += float(np.linalg.norm(f_rel))
+        out['fill_rel'] = f_rel
+
     def _finish(self, out, att):
         self._bridge_yaw(out, att)
+        self._fill(out)
         comp = att['yaw'] if att else 0.0
         anc = self.anchor(comp)
         R = rot2(anc)
@@ -219,4 +258,6 @@ class ImageHeadingVO:
         out['cum_ne_compass'] = self.cum_compass.copy()
         if out.get('ok'):
             out['step_ne'] = R @ out['step_rel']
+        if 'fill_rel' in out:
+            out['fill_ne'] = R @ out['fill_rel']
         return out

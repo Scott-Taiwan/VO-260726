@@ -10,8 +10,9 @@ DISPLAY ONLY: the packet is MAVLink V2_EXTENSION type 48001 (DualPosition-1.0 fo
 GPS_INPUT, so the EKF / GPS / flight control of the Pixhawk never use it.
 
 A new VO position goes out as soon as it is computed, and the newest one is repeated every --mp-period-s because
-the plugin erases the red line after 3 s without a packet. A VO step that FAILED gives no new position; after
---mp-hold-s without any new one the sending stops (the red dot and line then disappear: VO is lost).
+the plugin erases the red line after 3 s without a packet. A VO step that FAILED gives no new position, unless it
+was filled with the recent mean velocity (in flight, up to --fill-max-s in a row); after --mp-hold-s without any
+new one the sending stops (the red dot and line then disappear: VO is lost).
 The VO track starts at the GPS position of the first photo and is moved, ONCE, to the GPS position of the take-off
 photo (first photo >= --origin-reset-alt, default 2 m): on the map the red dot jumps onto the drone at take-off.
 Start the program ON THE GROUND with a GPS fix.
@@ -177,7 +178,8 @@ def main():
             super()._row(**kv)
             first = not kv.get('prev_file')            # first photo: VO = GPS start point
             reset = kv.get('origin_reset') == 1          # take-off photo: VO = GPS there (new origin), even if its step failed
-            if state['tx'] is not None and kv.get('cam') == a.mp_cam and kv.get('vo_lat') and (kv.get('vo_ok') or first or reset):
+            filled = bool(kv.get('fill_north_m'))      # failed step moved at the recent mean velocity
+            if state['tx'] is not None and kv.get('cam') == a.mp_cam and kv.get('vo_lat') and (kv.get('vo_ok') or first or reset or filled):
                 state['tx'].update(float(kv['vo_lat']), float(kv['vo_lon']))
 
     P.connect_pixhawk, P.LiveVO = connect, LiveVOtoMP
