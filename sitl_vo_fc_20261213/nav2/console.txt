@@ -1,0 +1,98 @@
+SITL started, PID 4824
+SITL heartbeat sys 1
+   SITL:     0.9 [ground] Barometer 1 calibration complete
+   SITL:     0.9 [ground] Barometer 2 calibration complete
+   SITL:     1.4 [ground] ArduPilot Ready
+   SITL:     1.4 [ground] GPS 2: specified as MAV
+   SITL:     1.7 [ground] RC7: SaveWaypoint LOW
+   SITL:     3.4 [ground] EKF3 IMU0 initialised
+   SITL:     3.4 [ground] EKF3 IMU1 initialised
+   SITL:     3.4 [ground] AHRS: EKF3 active
+   SITL:     4.8 [ground] EKF3 IMU0 tilt alignment complete
+   SITL:     4.8 [ground] EKF3 IMU1 tilt alignment complete
+   SITL:     4.9 [ground] EKF3 IMU0 MAG0 initial yaw alignment complete
+   SITL:     4.9 [ground] EKF3 IMU1 MAG0 initial yaw alignment complete
+SITL GPS2_TYPE 14.0, start {'GPS_AUTO_SWITCH': 1.0, 'GPS_PRIMARY': 0.0}
+ground: waiting for the EKF, arming ...
+   FC: VO OK -> GPS2 3D fix
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.7 s v 0.0 m/s
+   SITL:     5.8 [ground] GPS 2: detected MAV
+   SITL:     8.8 [ground] GPS 1: probing for u-blox at 230400 baud
+   SITL:     8.8 [ground] GPS 1: detected u-blox
+   SITL:    15.8 [ground] EKF3 IMU0 origin set
+   SITL:    15.8 [ground] EKF3 IMU1 origin set
+   SITL:    15.8 [ground] Field Elevation Set: 5m
+   FC: GPS_INPUT #52 fix 3 hacc 1.0 m age 0.9 s v 0.0 m/s
+   SITL:    20.4 [ground] Arm: GPS 2: not healthy
+   SITL:    20.4 [ground] PreArm: GPS 2: not healthy
+   SITL:    23.4 [ground] Arm: GPS 2: not healthy
+   FC: GPS_INPUT #102 fix 3 hacc 1.0 m age 0.9 s v 0.0 m/s
+   SITL:    26.4 [ground] Arm: Need Position Estimate
+   SITL:    29.4 [ground] Arm: Need Position Estimate
+   SITL:    32.5 [ground] Arm: Need Position Estimate
+   SITL:    35.5 [ground] Arm: Need Position Estimate
+   FC: GPS_INPUT #153 fix 3 hacc 1.0 m age 1.1 s v 0.0 m/s
+   SITL:    38.5 [ground] Arm: Need Position Estimate
+   SITL:    40.4 [ground] EKF3 IMU0 is using GPS
+   SITL:    40.6 [ground] EKF3 IMU1 is using GPS
+   SITL:    41.5 [ground] Arming motors
+   FC: GPS_INPUT #204 fix 3 hacc 1.0 m age 1.3 s v 0.0 m/s
+   SITL:    47.3 [climb] EKF3 IMU1 MAG0 in-flight yaw alignment complete
+   SITL:    47.3 [climb] EKF3 IMU0 MAG0 in-flight yaw alignment complete
+   FC: VO LOST: no new position for 2.5 s -> GPS2 no fix
+   FC: VO OK -> GPS2 3D fix
+   FC: NAVIGATING ON VO (GPS_PRIMARY 1): 5 good VO steps after take-off
+   FC: GPS_AUTO_SWITCH = 0 confirmed
+   FC: GPS_PRIMARY = 1 confirmed
+   FC: GPS_INPUT #254 fix 3 hacc 1.0 m age 1.4 s v 0.0 m/s  [NAV ON VO]
+climb done, GPS_PRIMARY 1.0 (on VO)
+   set SIM_GPS1_ENABLE = 0
+   FC: GPS_INPUT #305 fix 3 hacc 1.1 m age 0.5 s v 0.2 m/s  [NAV ON VO]
+   SITL:    74.4 [denied] GPS Glitch or Compass error
+   FC: GPS_INPUT #355 fix 3 hacc 1.6 m age 0.5 s v 8.9 m/s  [NAV ON VO]
+   wp 1/5 (-50.9, -43.6) reached: true 1.56 m away, mode GUIDED
+   FC: GPS_INPUT #405 fix 3 hacc 3.0 m age 0.6 s v 9.0 m/s  [NAV ON VO]
+   wp 2/5 (-2.9, -99.5) reached: true 0.90 m away, mode GUIDED
+   FC: GPS_INPUT #455 fix 3 hacc 4.3 m age 0.5 s v 7.2 m/s  [NAV ON VO]
+   wp 3/5 (-4.2, -43.4) reached: true 2.92 m away, mode GUIDED
+   FC: GPS_INPUT #506 fix 3 hacc 5.6 m age 0.7 s v 8.6 m/s  [NAV ON VO]
+   wp 4/5 (+28.8, -29.2) reached: true 2.29 m away, mode GUIDED
+   wp 5/5 (+5.2, -5.7) reached: true 2.11 m away, mode GUIDED
+   FC: GPS_INPUT #556 fix 3 hacc 6.8 m age 0.7 s v 3.4 m/s  [NAV ON VO]
+   SITL:   122.7 [home] Glitch cleared
+   FC: GPS_INPUT #607 fix 3 hacc 7.1 m age 0.9 s v 0.4 m/s  [NAV ON VO]
+home: EKF at take-off point, TRUE 5.33 m away
+   set SIM_GPS1_ENABLE = 1
+   FC: GPS_INPUT #658 fix 3 hacc 7.2 m age 1.1 s v 0.8 m/s  [NAV ON VO]
+fallback: VO cut for 6 s with GPS 1 on
+   FC: VO LOST: no new position for 2.5 s -> GPS2 no fix
+   FC: back to GPS 1 (GPS_PRIMARY 0): no VO for 2.5 s
+   FC: GPS_PRIMARY = 0 confirmed
+   FC: VO OK -> GPS2 3D fix
+   FC: NAVIGATING ON VO (GPS_PRIMARY 1): 91 good VO steps after take-off
+fallback: VO back, GPS_PRIMARY 1.0 (switched back to VO)
+   set SIM_GPS1_ENABLE = 0
+   FC: GPS_AUTO_SWITCH = 0 confirmed
+   FC: GPS_PRIMARY = 1 confirmed
+   FC: GPS_INPUT #708 fix 3 hacc 7.5 m age 1.1 s v 0.4 m/s  [NAV ON VO]
+lost: GPS 1 off and VO cut for good -> expect EKF failsafe / LAND
+   FC: VO LOST: no new position for 2.5 s -> GPS2 no fix
+   FC: back to GPS 1 (GPS_PRIMARY 0): no VO for 2.5 s
+   FC: GPS_PRIMARY = 0 confirmed
+   FC: GPS_INPUT #759 fix 0 hacc 7.6 m age 6.3 s v 0.0 m/s
+lost: mode LAND after 9.6 s
+   SITL:   161.4 [lost] EKF variance: position lost
+   SITL:   161.4 [lost] EKF Failsafe: changed to Land Mode
+   FC: GPS_INPUT #809 fix 0 hacc 7.6 m age 16.3 s v 2.1 m/s
+   SITL:   168.4 [lost] EKF3 IMU0 stopped aiding
+   SITL:   168.4 [lost] EKF3 IMU1 stopped aiding
+   SITL:   175.4 [lost] SmartRTL deactivated: bad position
+   FC: GPS_INPUT #860 fix 0 hacc 7.6 m age 26.5 s v 0.4 m/s
+   FC: GPS_INPUT #911 fix 0 hacc 7.6 m age 36.7 s v 0.3 m/s
+   FC: GPS_INPUT #962 fix 0 hacc 7.6 m age 46.9 s v 0.7 m/s
+   FC: GPS_INPUT #1012 fix 0 hacc 7.6 m age 56.9 s v 0.4 m/s
+   SITL:   213.8 [lost] SIM Hit ground at 0.497440 m/s
+   SITL:   215.9 [lost] Disarming motors
+lost: landed + disarmed; true 27.7 m from the take-off point
+FC: sent GPS_PRIMARY 0, GPS_AUTO_SWITCH 1 (old values) -- check them in Mission Planner
+SITL PID 4824 stopped

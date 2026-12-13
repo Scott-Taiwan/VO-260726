@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""
+sitl_vo_fc.py -- ArduPilot SITL test of vo_fc.py --vo-to-fc (the real FcGpsSender class is used, unchanged).
+
+The SITL drone flies a recorded route while its "VO" = SITL true position + the VO error recorded in a real flight
+(a replay_vo_imghead.py --out CSV: per photo vo_north/east and gps_north/east from the take-off point), 1 photo/s,
+delivered --vo-delay s after the photo, failed steps of the record not delivered (as on the Jetson).
+
+Phases (nav mode):
+  ground    VO = true position, GPS 1 normal; arm, take off to --alt in GUIDED
+  climb     take-off origin reset at 2 m, after --fc-nav-after good steps vo_fc switches GPS_PRIMARY to 1
+  denied    GPS 1 switched off (SIM_GPS1_ENABLE 0); the recorded route is flown on the VO alone
+  home      back to the take-off point, hover: true distance to it = what VO navigation achieved
+  fallback  GPS 1 on again, VO cut for --cut-s s: vo_fc must go back to GPS 1; VO back -> switches to VO again
+  lost      GPS 1 off again and VO cut for good: the EKF failsafe must land the drone
+
+Output in --out: sitl_log.csv (5 Hz), statustext.txt, sitl_vo_fc.png, summary printed.
+Usage:
+  python3 sitl_vo_fc.py --track rv_c1_reset.csv --out sitl_out
+  (track: python3 replay_vo_imghead.py photo_obtained/20261213A --cam 1 --out rv_c1_reset.csv)
+"""
+import argparse
+import csv
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+
+from pymavlink import mavutil
+
+import vo_fc
+
+EARTH_R = vo_fc.EARTH_R
+SITL_EXE = os.environ.get('SITL_EXE') or os.path.expanduser(r'~\OneDrive\文件\Mission Planner\sitl\ArduCopter.exe')
+
+
+def ne(lat0, lon0, lat, lon):
+    return (math.radians(lat - lat0) * EARTH_R,
+            math.radians(lon - lon0) * EARTH_R * math.cos(math.radians(lat0)))
+
+
+def ll(lat0, lon0, n, e):
+    return (lat0 + math.degrees(n / EARTH_R),
+            lon0 + math.degrees(e / (EARTH_R * math.cos(math.radians(lat0)))))
+
+
+def rdp(pts, eps):
+    """Ramer-Douglas-Peucker: the corners of a route."""
+    if len(pts) < 3:
+        return pts
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    L = math.hypot(x1 - x0, y1 - y0) or 1e-9
+    d = [abs((y1 - y0) * x - (x1 - x0) * y + x1 * y0 - y1 * x0) / L for x, y in pts]
+    i = max(range(len(pts)), key=d.__getitem__)
+    if d[i] <= eps:
+        return [pts[0], pts[-1]]
+    return rdp(pts[:i + 1], eps)[:-1] + rdp(pts[i:], eps)
+
+
+def load_track(path):
+    rows = list(csv.DictReader(open(path)))
+    i0 = next(i for i, r in enumerate(rows) if float(r['rel_alt_m']) >= 2.0)     # take-off photo (origin reset)
+    m = re.search(r'_cam\d_(-?\d+\.\d+)_(-?\d+\.\d+)_', rows[i0]['file'])
+    home = (float(m.group(1)), float(m.group(2)))
+    air = rows[i0:]
+    err = [((float(r['vo_north_m']) - float(r['gps_north_m'])), (float(r['vo_east_m']) - float(r['gps_east_m'])),
+            r['vo_ok'] == '1') for r in air]
+    route = [(float(r['gps_north_m']), float(r['gps_east_m'])) for r in air if float(r['rel_alt_m']) >= 40]
+    return home, err, route
+
+
+class Sim:
+    def __init__(self, a):
+        self.a = a
+        self.home, self.err, route = load_track(a.track)
+        self.wps = rdp(route, a.rdp_m)[1:]
+        os.makedirs(a.out, exist_ok=True)
+        self.start_sitl()
+        self.c = mavutil.mavlink_connection(a.connect, source_system=255)
+        self.c.wait_heartbeat(timeout=60)
+        print(f"SITL heartbeat sys {self.c.target_system}", flush=True)
+        for mid, hz in ((mavutil.mavlink.MAVLINK_MSG_ID_GLOBAL_POSITION_INT, 10), (164, 10),   # 164 SIMSTATE
+                        (mavutil.mavlink.MAVLINK_MSG_ID_GPS_RAW_INT, 5), (mavutil.mavlink.MAVLINK_MSG_ID_GPS2_RAW, 5),
+                        (mavutil.mavlink.MAVLINK_MSG_ID_EKF_STATUS_REPORT, 2)):
+            self.c.mav.command_long_send(self.c.target_system, self.c.target_component,
+                                         mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, 0, mid, int(1e6 / hz),
+                                         0, 0, 0, 0, 0)
+        self.s = {}                      # latest message of each type
+        self.params = {}
+        self.t0 = time.time()
+        self.phase = 'ground'
+        self.vo_cut = False
+        self.vo_first, self.reset_done, self.k = True, False, 0
+        self.t_shot_next = time.time() + 1.0
+        self.pending = []                # (t_due, kwargs)
+        self.vo_last = None
+        self.t_log = 0.0
+        self.log_f = open(os.path.join(a.out, 'sitl_log.csv'), 'w', newline='')
+        self.log = csv.writer(self.log_f)
+        self.log.writerow(['t', 'phase', 'true_n', 'true_e', 'ekf_n', 'ekf_e', 'rel_alt', 'gps1_fix', 'gps1_n', 'gps1_e',
+                           'gps2_fix', 'gps2_n', 'gps2_e', 'vo_n', 'vo_e', 'target_n', 'target_e', 'mode', 'armed',
+                           'gps_primary', 'ekf_flags', 'pos_var'])
+        self.st_f = open(os.path.join(a.out, 'statustext.txt'), 'w', encoding='utf-8')
+        self.target = None
+        self.fc = None
+
+    def start_sitl(self):
+        a = self.a
+        if not a.sitl_exe:
+            self.proc = None
+            return
+        d = os.path.join(a.out, 'sitl_run')
+        os.makedirs(d, exist_ok=True)
+        extra = os.path.join(d, 'vo_fc_test.parm')
+        with open(extra, 'w') as f:
+            f.write("GPS2_TYPE 14\nGPS_AUTO_SWITCH 1\nGPS_PRIMARY 0\nSIM_GPS2_ENABLE 0\n"
+                    f"WPNAV_SPEED {a.speed * 100:.0f}\nFS_EKF_ACTION 1\nEK3_SRC1_POSXY 3\nEK3_SRC1_VELXY 3\n"
+                    "EK3_SRC1_POSZ 1\nRTL_ALT 5000\n" + "".join(f"{n} {v}\n" for n, v in a.param))
+        base = os.path.join(os.path.dirname(a.sitl_exe), 'default_params', 'copter.parm')
+        cmd = [a.sitl_exe, '-M', 'quad', '-O', f"{self.home[0]:.7f},{self.home[1]:.7f},5,250",
+               '--defaults', f"{base},{extra}", '-w', '-s', '1', '-I', str(a.instance)]
+        self.proc = subprocess.Popen(cmd, cwd=d, stdout=open(os.path.join(d, 'out.txt'), 'w'),
+                                     stderr=open(os.path.join(d, 'err.txt'), 'w'))
+        print(f"SITL started, PID {self.proc.pid}", flush=True)
+        time.sleep(3)
+
+    # ------------------------------------------------------------------ message pump + fake VO + log
+    def pump(self, secs, until=None):
+        t_end = time.time() + secs
+        while time.time() < t_end:
+            m = self.c.recv_match(blocking=True, timeout=0.05)
+            if m is not None:
+                t = m.get_type()
+                self.s[t] = m
+                if t == 'PARAM_VALUE':
+                    self.params[m.param_id.strip('\x00')] = m.param_value
+                elif t == 'STATUSTEXT':
+                    line = f"{time.time() - self.t0:7.1f} [{self.phase}] {m.text}"
+                    print("   SITL:", line, flush=True)
+                    self.st_f.write(line + "\n"); self.st_f.flush()
+            self.vo_tick()
+            self.log_tick()
+            if until is not None and until():
+                return True
+        return False
+
+    def true_pos(self):
+        m = self.s.get('SIMSTATE')
+        return None if m is None else (m.lat / 1e7, m.lng / 1e7)
+
+    def vo_tick(self):
+        now = time.time()
+        if now >= self.t_shot_next:
+            self.t_shot_next += 1.0
+            tp, g = self.true_pos(), self.s.get('GLOBAL_POSITION_INT')
+            if tp is not None and g is not None and not self.vo_cut:
+                rel = g.relative_alt / 1000.0
+                reset = False
+                if not self.reset_done and rel >= 2.0:
+                    self.reset_done, reset, self.k = True, True, 0
+                if self.reset_done:
+                    en, ee, ok = self.err[min(self.k, len(self.err) - 1)]
+                    self.k += 1
+                    if self.k >= len(self.err):
+                        ok = True                          # past the record: last error, every step good
+                else:
+                    en, ee, ok = 0.0, 0.0, True
+                n, e = ne(*self.home, *tp)
+                lat, lon = ll(*self.home, n + en, e + ee)
+                if ok or reset or self.vo_first:
+                    self.pending.append((now + self.a.vo_delay, dict(
+                        lat=lat, lon=lon, alt_msl=g.alt / 1000.0, t_shot=now, rel_alt=rel,
+                        good=ok and not reset and not self.vo_first, reset=reset or self.vo_first)))
+                    self.vo_first = False
+        while self.pending and self.pending[0][0] <= now:
+            kw = self.pending.pop(0)[1]
+            if self.fc is not None:
+                self.fc.update(**kw)
+            self.vo_last = (kw['lat'], kw['lon'])
+
+    def log_tick(self):
+        now = time.time()
+        if now - self.t_log < 0.2:
+            return
+        self.t_log = now
+        s, h = self.s, self.home
+        tp, g = self.true_pos(), s.get('GLOBAL_POSITION_INT')
+        if tp is None or g is None:
+            return
+        g1, g2, hb, ek = s.get('GPS_RAW_INT'), s.get('GPS2_RAW'), s.get('HEARTBEAT'), s.get('EKF_STATUS_REPORT')
+        f = lambda m: ('', '', '') if m is None or m.fix_type < 2 else (m.fix_type,) + tuple(
+            f"{x:.2f}" for x in ne(*h, m.lat / 1e7, m.lon / 1e7))
+        f1 = f(g1) if g1 is None or g1.fix_type >= 2 else (g1.fix_type, '', '')
+        f2 = f(g2) if g2 is None or g2.fix_type >= 2 else (g2.fix_type, '', '')
+        vo = ('', '') if self.vo_last is None else tuple(f"{x:.2f}" for x in ne(*h, *self.vo_last))
+        tg = ('', '') if self.target is None else tuple(f"{x:.2f}" for x in self.target)
+        mode = mavutil.mode_string_v10(hb) if hb is not None else ''
+        armed = int(bool(hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)) if hb is not None else 0
+        prim = self.fc.confirmed.get('GPS_PRIMARY', '') if self.fc is not None else ''
+        self.log.writerow([f"{now - self.t0:.2f}", self.phase, *(f"{x:.2f}" for x in ne(*h, *tp)),
+                           *(f"{x:.2f}" for x in ne(*h, g.lat / 1e7, g.lon / 1e7)), f"{g.relative_alt / 1000:.1f}",
+                           *f1, *f2, *vo, *tg, mode, armed, prim,
+                           '' if ek is None else ek.flags, '' if ek is None else f"{ek.pos_horiz_variance:.3f}"])
+
+    # ------------------------------------------------------------------ commands
+    def set_param(self, name, value):
+        for _ in range(5):
+            self.c.mav.param_set_send(self.c.target_system, self.c.target_component, name.encode(), float(value),
+                                      mavutil.mavlink.MAV_PARAM_TYPE_INT8)
+            self.params.pop(name, None)
+            if self.pump(1.0, lambda: name in self.params):
+                print(f"   set {name} = {self.params[name]:g}", flush=True)
+                return
+        print(f"WARNING: {name} not confirmed", flush=True)
+
+    def get_param(self, name):
+        self.params.pop(name, None)
+        self.c.mav.param_request_read_send(self.c.target_system, self.c.target_component, name.encode(), -1)
+        self.pump(1.5, lambda: name in self.params)
+        return self.params.get(name)
+
+    def cmd(self, c, *p):
+        p = list(p) + [0] * (7 - len(p))
+        self.c.mav.command_long_send(self.c.target_system, self.c.target_component, c, 0, *p)
+
+    def armed(self):
+        hb = self.s.get('HEARTBEAT')
+        return hb is not None and bool(hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+
+    def mode(self):
+        hb = self.s.get('HEARTBEAT')
+        return mavutil.mode_string_v10(hb) if hb is not None else ''
+
+    def goto(self, n, e, alt):
+        self.target = (n, e)
+        lat, lon = ll(*self.home, n, e)
+        self.c.mav.set_position_target_global_int_send(0, self.c.target_system, self.c.target_component,
+                                                       mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT, 0b110111111000,
+                                                       int(lat * 1e7), int(lon * 1e7), alt, 0, 0, 0, 0, 0, 0, 0, 0)
+
+    def ekf_ne(self):
+        g = self.s['GLOBAL_POSITION_INT']
+        return ne(*self.home, g.lat / 1e7, g.lon / 1e7)
+
+    def true_ne(self):
+        return ne(*self.home, *self.true_pos())
+
+    def fly_to(self, n, e, timeout=180):
+        # GUIDED flies a position target at full speed (WPNAV_SPEED / DO_CHANGE_SPEED are ignored): move the
+        # target along the leg at --speed instead
+        s0 = self.target if self.target is not None else self.ekf_ne()
+        L = math.dist(s0, (n, e))
+        t0 = time.time()
+        while L > 0.1 and time.time() - t0 < L / self.a.speed:
+            w = (time.time() - t0) * self.a.speed / L
+            self.goto(s0[0] + w * (n - s0[0]), s0[1] + w * (e - s0[1]), self.a.alt)
+            self.pump(0.2)
+            if self.mode() != 'GUIDED':
+                return False
+        self.goto(n, e, self.a.alt)
+        t_end = time.time() + timeout
+        while time.time() < t_end:
+            if self.pump(1.0, lambda: math.dist(self.ekf_ne(), (n, e)) < 1.5):
+                return True
+            if self.mode() != 'GUIDED':
+                return False
+            self.goto(n, e, self.a.alt)
+        return False
+
+    # ------------------------------------------------------------------ test
+    def run(self):
+        a = self.a
+        self.pump(5)
+        p0 = {'GPS_AUTO_SWITCH': self.get_param('GPS_AUTO_SWITCH'), 'GPS_PRIMARY': self.get_param('GPS_PRIMARY')}
+        print(f"SITL GPS2_TYPE {self.get_param('GPS2_TYPE')}, start {p0}", flush=True)
+        self.fc = vo_fc.FcGpsSender(self.c, a.mode, a.fc_rate, a.fc_lag_s, a.fc_timeout_s, 1.0, 0.02, 2.0, None,
+                                    a.fc_nav_after, params0=p0, log_path=os.path.join(a.out, 'vo_fc_log.csv'),
+                                    vel=a.fc_vel)
+        self.fc.start()
+        print("ground: waiting for the EKF, arming ...", flush=True)
+        self.pump(15)
+        self.c.set_mode('GUIDED')
+        t_end = time.time() + 180
+        while not self.armed() and time.time() < t_end:
+            self.c.set_mode('GUIDED')
+            self.cmd(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
+            self.pump(3, self.armed)
+        if not self.armed():
+            sys.exit("could not arm")
+        self.phase = 'climb'
+        self.cmd(mavutil.mavlink.MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, a.alt)
+        self.pump(90, lambda: self.s['GLOBAL_POSITION_INT'].relative_alt / 1000 > a.alt - 1)
+        if a.mode == 'nav':
+            ok = self.pump(20, lambda: self.fc.confirmed.get('GPS_PRIMARY') == 1)
+            print(f"climb done, GPS_PRIMARY {self.fc.confirmed.get('GPS_PRIMARY')} ({'on VO' if ok else 'NOT on VO'})",
+                  flush=True)
+
+        self.phase = 'denied'
+        self.set_param('SIM_GPS1_ENABLE', 0)
+        self.pump(5)
+        for i, (n, e) in enumerate(self.wps):
+            r = self.fly_to(n, e)
+            tn, te = self.true_ne()
+            print(f"   wp {i + 1}/{len(self.wps)} ({n:+.1f}, {e:+.1f}) {'reached' if r else 'NOT reached'}: "
+                  f"true {math.dist((tn, te), (n, e)):.2f} m away, mode {self.mode()}", flush=True)
+            if not r and self.mode() != 'GUIDED':
+                break
+        self.phase = 'home'
+        self.fly_to(0.0, 0.0)
+        self.pump(10)
+        tn, te = self.true_ne()
+        print(f"home: EKF at take-off point, TRUE {math.hypot(tn, te):.2f} m away", flush=True)
+
+        if self.mode() == 'GUIDED' and a.mode == 'nav':
+            self.phase = 'fallback'
+            self.set_param('SIM_GPS1_ENABLE', 1)
+            self.pump(10)
+            self.vo_cut = True
+            print(f"fallback: VO cut for {a.cut_s:g} s with GPS 1 on", flush=True)
+            self.pump(a.cut_s)
+            self.vo_cut = False
+            ok = self.pump(20, lambda: self.fc.confirmed.get('GPS_PRIMARY') == 1)
+            print(f"fallback: VO back, GPS_PRIMARY {self.fc.confirmed.get('GPS_PRIMARY')} "
+                  f"({'switched back to VO' if ok else 'still GPS 1'})", flush=True)
+
+            self.phase = 'lost'
+            self.set_param('SIM_GPS1_ENABLE', 0)
+            self.pump(5)
+            self.vo_cut = True
+            t_cut = time.time()
+            print("lost: GPS 1 off and VO cut for good -> expect EKF failsafe / LAND", flush=True)
+            self.pump(60, lambda: self.mode() == 'LAND')
+            print(f"lost: mode {self.mode()} after {time.time() - t_cut:.1f} s", flush=True)
+            self.pump(120, lambda: not self.armed())
+            tn, te = self.true_ne()
+            print(f"lost: {'landed + disarmed' if not self.armed() else 'still armed'}; true {math.hypot(tn, te):.1f} m "
+                  f"from the take-off point", flush=True)
+        else:
+            self.c.set_mode('LAND')
+            self.pump(120, lambda: not self.armed())
+
+    def close(self):
+        if self.fc is not None:
+            self.fc.stop()
+        self.log_f.close()
+        self.st_f.close()
+        if getattr(self, 'proc', None) is not None:
+            self.proc.terminate()
+            print(f"SITL PID {self.proc.pid} stopped", flush=True)
+
+
+def summarize(out, title=''):
+    """Per phase: EKF error (EKF - true) and GPS2/VO error (GPS2_RAW - true); a plot sitl_vo_fc.png."""
+    rows = list(csv.DictReader(open(os.path.join(out, 'sitl_log.csv'))))
+    f = lambda x: float(x) if x not in ('', None) else math.nan
+    res = {}
+    for ph in ('climb', 'denied', 'home', 'fallback', 'lost'):
+        rr = [r for r in rows if r['phase'] == ph and r['armed'] == '1']
+        if not rr:
+            continue
+        ek = [math.hypot(f(r['ekf_n']) - f(r['true_n']), f(r['ekf_e']) - f(r['true_e'])) for r in rr]
+        g2 = [math.hypot(f(r['gps2_n']) - f(r['true_n']), f(r['gps2_e']) - f(r['true_e'])) for r in rr]
+        g2 = [x for x in g2 if not math.isnan(x)]
+        rms = lambda v: math.sqrt(sum(x * x for x in v) / len(v)) if v else math.nan
+        res[ph] = (rms(ek), max(ek), rms(g2), max(g2) if g2 else math.nan,
+                   sum(1 for r in rr if int(f(r['ekf_flags']) or 0) & 32768) / len(rr))
+        print(f"  {ph:8s} EKF-true RMS {res[ph][0]:5.2f} max {res[ph][1]:5.2f} m | GPS2(VO)-true RMS {res[ph][2]:5.2f} "
+              f"max {res[ph][3]:5.2f} m | GPS glitch {100 * res[ph][4]:3.0f}% of the time")
+    try:
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return res
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 6.5), gridspec_kw={'width_ratios': [1, 1.4]})
+    col = lambda k, rr: [f(r[k]) for r in rr]
+    air = [r for r in rows if r['armed'] == '1']
+    a1.plot(col('true_e', air), col('true_n', air), 'k-', lw=1.6, label='true (SIMSTATE)')
+    a1.plot(col('ekf_e', air), col('ekf_n', air), '-', color='tab:blue', lw=1, label='EKF')
+    a1.plot(col('gps2_e', air), col('gps2_n', air), '.', color='tab:red', ms=2, label='GPS2 = VO sent')
+    tg = [r for r in air if r['target_n']]
+    a1.plot(col('target_e', tg), col('target_n', tg), 'g^', ms=7, label='targets')
+    a1.set_aspect('equal'); a1.grid(alpha=.3); a1.legend(fontsize=8); a1.set_xlabel('east m'); a1.set_ylabel('north m')
+    t = col('t', air)
+    a2.plot(t, [math.hypot(f(r['ekf_n']) - f(r['true_n']), f(r['ekf_e']) - f(r['true_e'])) for r in air],
+            color='tab:blue', label='EKF - true')
+    a2.plot(t, [math.hypot(f(r['gps2_n']) - f(r['true_n']), f(r['gps2_e']) - f(r['true_e'])) for r in air],
+            '.', color='tab:red', ms=2, label='GPS2(VO) - true')
+    gl = [f(r['t']) for r in air if int(f(r['ekf_flags']) or 0) & 32768]
+    if gl:
+        a2.plot(gl, [0.2] * len(gl), '|', color='orange', label='EKF GPS glitch')
+    ph0 = None
+    for r in air:
+        if r['phase'] != ph0:
+            ph0 = r['phase']
+            a2.axvline(f(r['t']), color='gray', lw=.6)
+            a2.text(f(r['t']), a2.get_ylim()[1] if False else 0, ' ' + ph0, rotation=90, va='bottom', fontsize=8)
+    a2.set_ylim(0, min(15, a2.get_ylim()[1])); a2.grid(alpha=.3); a2.legend(fontsize=8)
+    a2.set_xlabel('s'); a2.set_ylabel('m')
+    fig.suptitle(title or out)
+    fig.tight_layout()
+    fig.savefig(os.path.join(out, 'sitl_vo_fc.png'), dpi=110)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--track', required=True, help='replay_vo_imghead.py --out CSV (VO error + route)')
+    ap.add_argument('--out', default='sitl_vo_fc_out')
+    ap.add_argument('--sitl-exe', default=SITL_EXE, help="ArduCopter SITL; '' = connect to a running one")
+    ap.add_argument('--connect', default='tcp:127.0.0.1:5760')
+    ap.add_argument('--mode', choices=['gps2', 'nav'], default='nav')
+    ap.add_argument('--alt', type=float, default=50.0)
+    ap.add_argument('--speed', type=float, default=1.5, help='m/s along the route, 20261213A flew ~1.5')
+    ap.add_argument('--rdp-m', type=float, default=3.0, help='route simplification tolerance')
+    ap.add_argument('--vo-delay', type=float, default=0.5, help='s from photo to VO result')
+    ap.add_argument('--cut-s', type=float, default=6.0)
+    ap.add_argument('--fc-rate', type=float, default=5.0)
+    ap.add_argument('--fc-lag-s', type=float, default=0.2)
+    ap.add_argument('--fc-timeout-s', type=float, default=2.5)
+    ap.add_argument('--fc-nav-after', type=int, default=5)
+    ap.add_argument('--fc-vel', choices=['ekf', 'vo', 'none'], default='vo')
+    ap.add_argument('--instance', type=int, default=0, help='SITL -I: ports 5760 + 10*N')
+    ap.add_argument('--param', nargs=2, action='append', default=[], metavar=('NAME', 'VALUE'),
+                    help='extra SITL parameter, e.g. --param EK3_SRC1_VELXY 0')
+    ap.add_argument('--summary-only', action='store_true', help='only summarize / plot an existing --out')
+    a = ap.parse_args()
+    if a.summary_only:
+        summarize(a.out)
+        return
+    if a.instance and a.connect == 'tcp:127.0.0.1:5760':
+        a.connect = f"tcp:127.0.0.1:{5760 + 10 * a.instance}"
+    sim = Sim(a)
+    try:
+        sim.run()
+    finally:
+        sim.close()
+    summarize(a.out, f"SITL --vo-to-fc {a.mode}, --fc-vel {a.fc_vel}" + "".join(f", {n} {v}" for n, v in a.param))
+
+
+if __name__ == '__main__':
+    main()

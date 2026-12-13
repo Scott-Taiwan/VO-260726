@@ -1,0 +1,5 @@
+  climb    EKF-true RMS  0.79 max  1.46 m | GPS2(VO)-true RMS  0.79 max  1.61 m | GPS glitch   0% of the time
+  denied   EKF-true RMS  1.30 max  2.62 m | GPS2(VO)-true RMS  1.48 max  3.25 m | GPS glitch   0% of the time
+  home     EKF-true RMS  1.57 max  1.84 m | GPS2(VO)-true RMS  1.70 max  2.27 m | GPS glitch   0% of the time
+  fallback EKF-true RMS  1.13 max  1.60 m | GPS2(VO)-true RMS  1.44 max  1.62 m | GPS glitch   0% of the time
+  lost     EKF-true RMS  4.87 max  7.27 m | GPS2(VO)-true RMS  1.65 max  3.27 m | GPS glitch   0% of the time
