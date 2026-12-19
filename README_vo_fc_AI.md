@@ -63,12 +63,45 @@
 
 這時腳本把 `GPS_PRIMARY` 設回 0，並送出訊息 `VOFS: ...`。它也每 200 ms 回報飛控實際使用中的 GPS（`NAMED_VALUE_FLOAT GPSPRI`），vo_fc_AI 用這個值確認回切是否真的完成。
 
-安裝步驟：
-1. 設定 `SCR_ENABLE 1`，重開機。
-2. 把 `vo_failsafe.lua` 複製到 SD 卡的 `APM/scripts/`，再重開機。
-3. Mission Planner 的 Messages 應該會出現 `VOFS: vo_failsafe.lua running`。
+#### 在真的 Pixhawk 上安裝與測試
 
-需要 2 MB flash、支援 Lua scripting 的韌體（Pixhawk 2.4.8 / FMUv3 可以，1 MB 的板子不行）。
+`vo_failsafe.lua` 目前只在 SITL 測過。以下每一步都通過，才進行下一步。
+
+**1. 確認板子能跑 Lua**
+- Mission Planner：**Config → Full Parameter List** 搜尋 `SCR_ENABLE`。搜不到就表示韌體沒有 Lua scripting（1 MB flash 的 `fmuv2` 韌體沒有），不能使用這個腳本。有些 Pixhawk 2.4.8 副廠板只能用 1 MB，以實際查到的為準。
+- 記下目前的 `GPS_PRIMARY`、`GPS_AUTO_SWITCH`，測完要還原。
+
+**2. 安裝**
+1. 設定 `SCR_ENABLE 1`，重開機。
+2. 把 `vo_failsafe.lua` 放到 SD 卡的 `APM/scripts/`（Mission Planner **Config → MAVFTP**，或拔 SD 卡用讀卡機）。
+3. 重開機，**Messages** 應該出現 `VOFS: vo_failsafe.lua running`。如果出現 `out of memory` 或 `Scripting:` 錯誤，把 `SCR_HEAP_SIZE` 調大（例如 1.5 倍）再重開機。
+4. **Data → Quick** 雙擊空格選 `GPSPRI`，應該顯示 0（GPS1）。
+
+**3. 地面測試**（拆螺旋槳、戶外、GPS1 有 3D fix 和至少 6 顆衛星）
+
+| 測試 | 做法 | 預期 |
+|---|---|---|
+| A. GPS2 沒資料 | Jetson 不開；手動設 `GPS_AUTO_SWITCH 0`、`GPS_PRIMARY 1` | 1.5 秒內 `VOFS: GPS2 timeout -> GPS_PRIMARY 0 (GPS1 N sats)`，參數讀回 0 |
+| B1. GPS2 正常 | Jetson 跑 `./run_vo_fc_AI.sh --vo-to-fc gps2`（只送 GPS2，不改 `GPS_PRIMARY`）；GPS2 有 3D fix 後手動設 `GPS_AUTO_SWITCH 0`、`GPS_PRIMARY 1` | 腳本不動作，`GPSPRI` 變 1 |
+| B2. Jetson 停止 | 接 B1，分別用 Ctrl+C、`kill -9 <pid>`、拔 TELEM 線各測一次 | 每次約 1.5 秒出現 `VOFS: GPS2 timeout -> GPS_PRIMARY 0`，`GPSPRI` 回 0 |
+| C. GPS1 也不能用 | 室內或拔掉 GPS1，重做 A | 只出現一次 `VOFS: GPS2 lost, GPS1 not usable: no switch (EKF failsafe)`，`GPS_PRIMARY` 維持 1 |
+
+測完把 `GPS_PRIMARY`、`GPS_AUTO_SWITCH` 還原，重開機後再讀一次。腳本用 `param:set`，只改記憶體不寫入 EEPROM；vo_fc_AI 用 PARAM_SET 寫的值一般會存進 EEPROM，所以重開機後 `GPS_PRIMARY` 可能又變回 1。vo_fc_AI 啟動時會改正這個殘留值，但手動測試要自己確認。
+
+**4. 空中測試**（比照 SITL 的 `ai_kill_lua`：1.5 秒切回，GUIDED 飛完航線）
+1. 開闊場地、GPS1 良好；遙控器準備切 **AltHold** 接手（AltHold 不需要 GPS）。
+2. `./run_vo_fc_AI.sh --vo-to-fc nav` 正常起飛，等 console 出現 `NAV ON` 和 `GPS_PRIMARY = 1 confirmed`。
+3. GUIDED 或 AUTO 穩定飛行時，從 ssh 對 vo_fc_AI 下 `kill -9`（程式來不及自己回切，模擬 Jetson 當機）。
+4. 預期：約 1.5 秒出現 `VOFS: ... -> GPS_PRIMARY 0`；飛行模式不變、**沒有 EKF failsafe 降落**、位置沒有明顯跳動。
+5. 3 秒內沒有 VOFS 訊息或飛機開始漂移：立刻切 AltHold 手動降落。
+6. 第二次可改成空中拔 TELEM 線（先確認拔得到而且安全）。
+
+**5. 檢查紀錄**
+- Pixhawk BIN：MSG 的 VOFS 訊息、PARM 的 `GPS_PRIMARY` 變化、GPS/GPA 的 instance 切換時間、XKF4 有沒有異常旗標。
+- Jetson 的 `vo_fc_log.csv`：`fc_actual` 欄有數值，才表示 vo_fc_AI 收到了腳本的 `GPSPRI` 回報；空白的話，回切確認只靠參數讀回。
+
+全部通過後，`review_1219/Claude_修改及驗證結果_20261219b.md` §10 的「真實 Pixhawk 上的 Lua」才算驗證過。
+
 **限制**：GPS1 也不能用時，腳本不會切換，只剩 EKF failsafe（降落）可以保護。
 
 ## 4. 新版行為重點
