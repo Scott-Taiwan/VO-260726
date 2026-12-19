@@ -1,0 +1,27 @@
+== _comp(): which raw segments are checked
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+PASS  005 reproduction: left point 0.9 s before the interval, 22 m reset in the 1.1 s gap  comp N None, 'Pixhawk position history gap 1.1 s'
+PASS  right end outside: point 0.8 s after the interval, gap 1.05 s  comp N None, 'Pixhawk position history gap 1.0 s'
+PASS  both ends outside: one segment t-0.7 .. t+0.9 spans the whole interval  comp N None, 'Pixhawk position history gap 1.6 s'
+PASS  left end outside, short segment (0.55 s) but 22 m reset inside it  comp N None, 'Pixhawk position moved 23.1 m in 0.55 s at 2.0 m/s (EKF reset / glitch?)'
+PASS  dense 5 Hz normal history: Pixhawk displacement used  comp N 0.4, ''
+PASS  dense history, reset 1.4 s BEFORE the interval (not overlapping): still used  comp N 0.4, ''
+PASS  t1 < t0 (photo newer than now - lag), dense normal: negative displacement used  comp N -0.4, ''
+PASS  t1 < t0 with the 1.1 s gap and reset: rejected  comp N None, 'Pixhawk position history gap 1.1 s'
+PASS  history out of time order inside the interval: rejected  comp N None, 'Pixhawk position history out of time order (-0.10 s)'
+PASS  interval exactly on samples (t0, t1 are history times), dense normal  comp N 0.8, ''
+== end to end: final packet and recovery
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: position compensation NOT from the Pixhawk (Pixhawk position history gap 1.1 s): VO velocity used
+PASS  005 reproduction through _send: about VO velocity x 0.2 s (0.4 m) sent, not 4.4 m  sent N - photo N 0.403 m, fix 3, 'Pixhawk position history gap 1.1 s'
+PASS  recovery: next 10 packets fix 3, sent within 0.3 m of the truth at now - lag  max error 0.10 m, fixes {3}
+PASS  recovery: no packet-to-packet jump (each step about V x 0.2 s = 0.4 m)  steps [0.0, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4]
+PASS  recovery: Pixhawk compensation used again (comp_why cleared)  ''
+PASS  nav still on (one unusable compensation is not a VO failure)  nav True
+15/15 passed

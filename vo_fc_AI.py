@@ -732,17 +732,24 @@ class FcGpsSender(threading.Thread):
         a, b = self._at(hist, t0), self._at(hist, t1)
         if a is None or b is None:
             return None, 'no Pixhawk position history'
-        pts = [x for x in hist if t0 - COMP_MAX_GAP_S <= x[0] <= t1 + COMP_MAX_GAP_S]
-        for x, y in zip(pts, pts[1:]):
+        # 20261219b-4 (mailbox 005): check EVERY raw history segment that overlaps the interpolated interval
+        # [lo, hi] (t1 < t0 allowed: photo newer than now - lag), including the two segments that cross its ends
+        # (their outer points may lie far outside it); _at() gives None more than 0.15 s past the last point
+        lo, hi = min(t0, t1), max(t0, t1)
+        i0 = max([i for i, x in enumerate(hist) if x[0] <= lo] or [0])
+        i1 = min([i for i, x in enumerate(hist) if x[0] >= hi] or [len(hist) - 1])
+        for x, y in zip(hist[i0:i1 + 1], hist[i0 + 1:i1 + 1]):
             dt = y[0] - x[0]
-            if dt > COMP_MAX_GAP_S and x[0] < t1 and y[0] > t0:
+            if dt < 0:                               # history out of time order: interpolation not reliable
+                return None, f"Pixhawk position history out of time order ({dt:.2f} s)"
+            if dt > COMP_MAX_GAP_S:
                 return None, f"Pixhawk position history gap {dt:.1f} s"
-            if dt <= 0:
+            if dt == 0:
                 continue
             d = math.hypot(math.radians(y[1] - x[1]) * EARTH_R,
                            math.radians(y[2] - x[2]) * EARTH_R * math.cos(math.radians(lat)))
             sp = 0.5 * (math.hypot(x[3], x[4]) + math.hypot(y[3], y[4]))
-            if d > (sp + COMP_SLACK_MPS) * dt + COMP_SLACK_M and x[0] < t1 and y[0] > t0:
+            if d > (sp + COMP_SLACK_MPS) * dt + COMP_SLACK_M:
                 return None, f"Pixhawk position moved {d:.1f} m in {dt:.2f} s at {sp:.1f} m/s (EKF reset / glitch?)"
         return (math.radians(b[0] - a[0]) * EARTH_R,
                 math.radians(b[1] - a[1]) * EARTH_R * math.cos(math.radians(lat))), ''

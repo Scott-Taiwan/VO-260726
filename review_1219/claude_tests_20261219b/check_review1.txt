@@ -32,7 +32,7 @@ WARNING: FC: the Pixhawk has GPS_PRIMARY = 1, the program wants 0 -> set again
    FC: GPS_INPUT #154 fix 0 hacc 1.0 m age 14.0 s v 0.0 m/s  Pixhawk on GPS1  [no GPS 1 data]
 PASS  2 read-back: outside change corrected  
    FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): test
-   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (1797697180.4 s since the last position, inf s since the last real step)
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (1797697863.3 s since the last position, inf s since the last real step)
    FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
 WARNING: FC: sending failed (1x): serial write failed
 PASS  2 GPS_INPUT exceptions: PARAM_SET still sent  8 send errors, 6 PARAM_SET

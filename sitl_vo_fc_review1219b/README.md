@@ -18,7 +18,7 @@ python -u sitl_vo_fc_AI.py --track $T --out sitl_vo_fc_review1219b/<資料夾> -
 | 資料夾 | 參數 |
 |---|---|
 | ai_default、v3_default | （無） |
-| v4_gps1ref | `--gps1-ref` |
+| v4_gps1ref、v5_gps1ref | `--gps1-ref` |
 | ai_gps1off | `--gps1-off-ground-s 30` |
 | ai_drop_leftover | `--drop-param-s 8 --param GPS_PRIMARY 1 --param GPS_AUTO_SWITCH 0` |
 | ai_spikes、v3_spikes | `--spike-steps 30,31,33 --spike-m 6` |
@@ -28,7 +28,7 @@ python -u sitl_vo_fc_AI.py --track $T --out sitl_vo_fc_review1219b/<資料夾> -
 | ai_kill_lua | `--keep-gps1 --gps1-ref --fc-lua vo_failsafe.lua --kill-companion-at 15` |
 | ai_kill_nolua | `--keep-gps1 --gps1-ref --kill-companion-at 15` |
 | ai_jump_pre | `--gps1-ref --jump-pre 8 --jump-m 111` |
-| ai_jump_post、v3_jump_post | `--keep-gps1 --gps1-ref --jump-at 12 --jump-m 111` |
+| ai_jump_post、v3_jump_post、v5_jump_post | `--keep-gps1 --gps1-ref --jump-at 12 --jump-m 111` |
 | ai_fill | `--keep-gps1 --gps1-ref --fill-steps 12,13,14,15,16,17,18` |
 | ai_gpsinput_fail | `--keep-gps1 --gps1-ref --gpsinput-fail-at 12 --gpsinput-fail-s 6` |
 | ai_origin_ekf | `--origin-ekf` |
@@ -42,3 +42,4 @@ python -u sitl_vo_fc_AI.py --track $T --out sitl_vo_fc_review1219b/<資料夾> -
 - `ai_*`：第二輪修正（mailbox 001 時的版本）
 - `v3_*`：mailbox 002 修正後
 - `v4_*`：mailbox 003 修正後
+- `v5_*`：mailbox 005 修正後

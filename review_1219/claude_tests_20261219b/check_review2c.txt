@@ -8,26 +8,28 @@ PASS  A0 002 reproduction: 111 m Pixhawk sample 0.2 s later -> NOT sent  sent N 
    FC: VO OK
    FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
    FC: position compensation NOT from the Pixhawk (Pixhawk position moved 111.4 m in 0.20 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
+   FC: sent position would jump 27.7 m (limit 6.2 m): GPS2 NO FIX for this packet
    FC: position compensation NOT from the Pixhawk (Pixhawk position moved 111.4 m in 0.20 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
    FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
    FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
-PASS  A1 EKF reset +111 m before nav: no sent jump, no reverse jump afterwards, fix 3 kept  max |sent - true| 0.22 m, max packet-to-packet change 0.11 m, 7 compensations not from the Pixhawk, nav True
+PASS  A1 EKF reset +111 m before nav: no sent jump, no reverse jump afterwards, fix 3 kept  max |sent - true| 0.22 m, max packet-to-packet change 0.11 m, 4 compensations not from the Pixhawk, nav True
 PASS  A1  ... nav still taken normally after the reset (GPS_PRIMARY 1 once)  sets [('GPS_PRIMARY', 1.0)]
    FC: VO OK
    FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
    FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
    FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
    FC: position compensation NOT from the Pixhawk (Pixhawk position moved 111.4 m in 0.20 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
+   FC: sent position would jump 27.7 m (limit 6.2 m): GPS2 NO FIX for this packet
    FC: position compensation NOT from the Pixhawk (Pixhawk position moved 111.4 m in 0.20 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
    FC: GPS_INPUT #70 fix 3 hacc 1.4 m age 0.5 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 0.0/5.6 m  [GPS 1 trusted]  [NAV ON VO]
-PASS  A1 EKF reset +111 m during nav: no sent jump, no reverse jump afterwards, fix 3 kept  max |sent - true| 0.11 m, max packet-to-packet change 0.09 m, 7 compensations not from the Pixhawk, nav True
+PASS  A1 EKF reset +111 m during nav: no sent jump, no reverse jump afterwards, fix 3 kept  max |sent - true| 0.11 m, max packet-to-packet change 0.09 m, 4 compensations not from the Pixhawk, nav True
 PASS  A1  ... nav stays (the VO is fine, only the EKF reset)  sets []
    FC: VO OK
    FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
    FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
    FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
    FC: position compensation NOT from the Pixhawk (Pixhawk position moved 50.4 m in 0.20 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
-   FC: position compensation NOT from the Pixhawk (Pixhawk position moved 50.4 m in 0.20 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
+   FC: sent position would jump 12.5 m (limit 6.2 m): GPS2 NO FIX for this packet
 PASS  A2 one Pixhawk sample 50 m off and back (glitch): never sent  max |sent - true| 0.10 m
    FC: VO OK
    FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
