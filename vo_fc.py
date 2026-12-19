@@ -48,6 +48,18 @@ MISSION PLANNER DISPLAY (unchanged from the _MP program)
     (ATTITUDE body rates) instead of differencing the EKF yaw: an EKF emergency yaw reset (-47 deg) and lane
     switches (-31 / +34 deg) had gone into the VO heading as turns the drone never made. Class Gps1Gyro.
 
+    STEP SPEED LIMIT (20261219 second LAND: three single-photo VO outliers, 5.2 / 4.1 / 7.0 m steps that were
+    really 3.5 / 0.55 / 2.5 m, went in as a 7.3 m/s velocity: EKF velocity test ratio 0.65 -> 2.08 -> failsafe LAND).
+    The velocity sent with --fc-vel vo is limited to --fc-vlim + --fc-vlim-rel * |v| m/s around the Pixhawk's own
+    velocity at the middle of the VO step (that difference IS the EKF velocity innovation which trips the failsafe)
+    and to --fc-vmax; the reported speed accuracy grows by the part cut off. Only the velocity: the position stays
+    the VO's, so a correct VO still pulls a wrong EKF back (position, and the velocity by up to the limit per
+    send). Not a step REPLACEMENT: tried offline on the 20261219 log, replacing steps by a prediction from the
+    Pixhawk velocity replaced 19 steps and added up a 40 m offset. vo_fc_log.csv: vo_vn / vo_ve (before the limit),
+    vlim (m/s cut off).
+    SITL (sitl_vo_fc_20261219/): 3 outliers of 6 m injected on the VO-only leg: --fc-vlim 0 -> EKF failsafe LAND at
+    the 2nd; limit on -> no LAND, route flown (18 m off: the outliers stay in the VO); normal VO: limited 0 times.
+
     SITL (sitl_vo_fc_20261213/): 13A route flown on the VO alone (GPS 1 off) at 1.5 m/s with the recorded 13A
     VO error: EKF - true RMS 1.3 m, max 2.6 m; VO lost -> GPS 1 in 2.5 s; VO and GPS lost -> LAND in 9.7 s.
 
@@ -77,6 +89,10 @@ Extra options (all other options: see vo_cap.py; `--help` lists them too):
   --fc-vel MODE       velocity in GPS_INPUT: vo (default, see above) | ekf (the Pixhawk's own: drifts, SITL test
                       only) | none (not sent: then set EK3_SRC1_VELXY 0, or the EKF fuses a zero velocity)
   --fc-sacc M         speed accuracy reported with --fc-vel vo (default 1.0 m/s; VO steps zig-zag ~0.5 m)
+  --fc-vlim V         step speed limit (see STEP SPEED LIMIT above): the VO step velocity sent is at most
+  --fc-vlim-rel K       V + K * |Pixhawk velocity| m/s away from the Pixhawk's own velocity (default 3.0 + 0.3 *
+                        speed; 0 = off)
+  --fc-vmax V         and never faster than V m/s (default 15; 0 = off)
 """
 import argparse
 import collections
@@ -196,7 +212,7 @@ class FcGpsSender(threading.Thread):
 
     def __init__(self, conn, mode, rate_hz=5.0, lag_s=0.2, timeout_s=2.5, hacc0=1.0, hacc_per_m=0.02,
                  hacc_fill=2.0, sats=None, nav_after=5, nav_min_alt=2.0, params0=None, log_path=None, vel='vo',
-                 sacc=1.0, renav=False, wait_anchor=True):
+                 sacc=1.0, renav=False, wait_anchor=True, vlim_abs=3.0, vlim_rel=0.3, vmax=15.0):
         super().__init__(name='fc-gps', daemon=True)
         from pymavlink.dialects.v20 import ardupilotmega as mav2
         self.conn = lock_writes(conn)
@@ -214,6 +230,11 @@ class FcGpsSender(threading.Thread):
         # already pulled by the VO velocity. Now nav waits for the anchor (taken while the EKF is on GPS 1).
         self.wait_anchor, self.anchor_ok, self.said_wait = wait_anchor, False, False
         self.vel, self.sacc = vel, sacc
+        # 20261219 second LAND: single-photo VO outliers (5.2 / 4.1 / 7.0 m steps, really 3.5 / 0.55 / 2.5 m) went
+        # in as a 7.3 m/s velocity -> EKF velocity test ratio 2.08 -> EKF failsafe LAND. Step speed limit: _vlimit().
+        self.vlim_abs, self.vlim_rel, self.vmax = vlim_abs, vlim_rel, vmax
+        self.n_vlim = 0                              # sends whose velocity was limited
+        self.vlim_step = None                        # t_mid of the last step reported as limited (print once)
         self.v_step = None                           # (vn, ve, t_mid): last VO step velocity and its time
         self.fc_hist = collections.deque()           # (receive time, lat, lon, vn, ve) from GLOBAL_POSITION_INT
         self.n_comp = self.n_nocomp = 0
@@ -237,7 +258,7 @@ class FcGpsSender(threading.Thread):
             self.log_f = open(log_path, 'w', newline='')
             self.log = csv.writer(self.log_f)
             self.log.writerow(['t', 'lat', 'lon', 'alt', 'fix', 'hacc_m', 'vn', 've', 'age_s', 'path_m', 'nav_on',
-                               'comp_n_m', 'comp_e_m'])
+                               'comp_n_m', 'comp_e_m', 'vo_vn', 'vo_ve', 'vlim'])
 
     # ---- from the VO thread
     def update(self, lat, lon, alt_msl, t_shot, rel_alt=None, good=True, filled=False, reset=False, takeoff=False,
@@ -271,6 +292,28 @@ class FcGpsSender(threading.Thread):
                 alt_msl = self.p[2]
             self.p = (lat, lon, alt_msl, t_shot)
             self.cond.notify()
+
+    def _vlimit(self, v, ref, t_mid):
+        """Step speed limit of the velocity sent: at most vlim_abs + vlim_rel * |ref| m/s away from the Pixhawk's
+        own velocity ref at the middle of the VO step (= the EKF velocity innovation, the quantity that trips the
+        EKF failsafe), and never faster than vmax. Only the velocity is limited, the position stays the VO's, so a
+        correct VO still pulls the EKF (by its position, and by its velocity step by step). Returns (v, excess m/s)."""
+        dn, de = v[0] - ref[0], v[1] - ref[1]
+        d, lim = math.hypot(dn, de), self.vlim_abs + self.vlim_rel * math.hypot(*ref)
+        ex = 0.0
+        if self.vlim_abs > 0 and d > lim:
+            ex = d - lim
+            v = (ref[0] + dn * lim / d, ref[1] + de * lim / d)
+        s = math.hypot(*v)
+        if s > self.vmax > 0:
+            ex = max(ex, s - self.vmax)
+            v = (v[0] * self.vmax / s, v[1] * self.vmax / s)
+        if ex > 0 and self.vlim_step != t_mid:
+            self.vlim_step = t_mid
+            print(f"   FC: VO step velocity {math.hypot(dn + ref[0], de + ref[1]):.1f} m/s is {d:.1f} m/s from the "
+                  f"Pixhawk's {math.hypot(*ref):.1f} m/s (limit {lim:.1f}, max {self.vmax:g}) -> sent "
+                  f"{math.hypot(*v):.1f} m/s, speed accuracy + {ex:.1f} m/s", flush=True)
+        return v, ex
 
     # ---- MAVLink receive thread (GpsReader)
     def _hook(self, _conn, msg):
@@ -407,14 +450,21 @@ class FcGpsSender(threading.Thread):
         lon_x = lon + math.degrees(ce / (EARTH_R * math.cos(math.radians(lat))))
         cur = self._at(hist, min(t_to, hist[-1][0])) if hist else None
         sacc = self.sacc + 0.5 * nfill
+        v_vo, ex = None, 0.0                         # VO step velocity before the limit; limited by ex m/s
         if self.vel == 'ekf' and cur is not None:
             v = (cur[2], cur[3])
         elif self.vel == 'vo' and v_step is not None:
             mid = self._at(hist, v_step[2])
+            v_vo = v_step[:2]
             if cur is not None and mid is not None:  # VO velocity at mid-step + the Pixhawk's change since
-                v = (v_step[0] + cur[2] - mid[2], v_step[1] + cur[3] - mid[3])
-            else:
-                v = v_step[:2]
+                vs, ex = self._vlimit(v_step[:2], (mid[2], mid[3]), v_step[2])
+                v = (vs[0] + cur[2] - mid[2], vs[1] + cur[3] - mid[3])
+            else:                                    # no Pixhawk velocity to compare with: only vmax
+                v, ex = self._vlimit(v_step[:2], (0.0, 0.0), v_step[2]) if self.vmax > 0 and \
+                    math.hypot(*v_step[:2]) > self.vmax else (v_step[:2], 0.0)
+        if ex > 0:                                   # limited: tell the EKF the velocity is that much less sure
+            self.n_vlim += 1
+            sacc += ex
         hacc = min(99.0, self.hacc0 + self.hacc_per_m * path + self.hacc_fill * nfill)
         fix = 0 if lost else 3
         tg = now + LEAP_S - GPS_EPOCH
@@ -433,7 +483,8 @@ class FcGpsSender(threading.Thread):
         if self.log:
             self.log.writerow([f"{now:.3f}", f"{lat_x:.8f}", f"{lon_x:.8f}", f"{alt or 0:.2f}", fix, f"{hacc:.2f}",
                                f"{v[0]:.2f}", f"{v[1]:.2f}", f"{age:.2f}", f"{path:.1f}", int(self.nav_on),
-                               f"{cn:.2f}", f"{ce:.2f}"])
+                               f"{cn:.2f}", f"{ce:.2f}", '' if v_vo is None else f"{v_vo[0]:.2f}",
+                               '' if v_vo is None else f"{v_vo[1]:.2f}", f"{ex:.2f}"])
         if now - self.t_say > 10:
             self.t_say = now
             print(f"   FC: GPS_INPUT #{self.n_sent} fix {fix} hacc {hacc:.1f} m age {age:.1f} s "
@@ -470,17 +521,24 @@ class Gps1Gyro:
     """Pixhawk data the VO needs INDEPENDENT of the EKF, kept by a MAVLink message hook:
       * GPS_RAW_INT = the real GPS 1 (ArduPilot always sends instance 0 there; 20261219: 22-26 satellites all
         through the nav periods, while the EKF position followed the VO). Used as the VO ORIGIN, because
-        GLOBAL_POSITION_INT is the EKF and is the VO itself once nav is on (20261219: origin 9.8 m off).
+        GLOBAL_POSITION_INT is the EKF and is the VO itself once nav is on (20261219: origin 9.8 m off), and as
+        the REFERENCE of vo_log.csv (gps_* / step_err_m / cum_err_m) and of the error in the photo names: compared
+        with the EKF, the error was meaningless during nav (20261219 shot 113 -> 114: 11.18 -> 0.49 m when the
+        EKF jumped onto the VO; the true error stayed 11.1 m). gps1_at(): the sample nearest to the photo, moved
+        to the photo time with its own velocity.
       * ATTITUDE body rates -> heading change by gyro integration, for the failed-step yaw bridge. The EKF yaw
         jumps on an emergency yaw reset / lane switch (20261219: -47, -31, +34 deg, the drone did not turn) and the
         old bridge (EKF yaw difference) put those jumps into the VO heading."""
 
     GYRO_KEEP_S, MAX_GAP_S, EDGE_S = 15.0, 0.5, 0.15
-    GPS1_MAX_AGE_S = 1.5
+    GPS1_MAX_AGE_S = 1.5           # the GPS 1 sample used must be this close to the photo (Pixhawk clock)
+    GPS1_CLOCK_TOL_S = 5.0         # GPS_RAW_INT.time_usec farther than this from the ATTITUDE clock: not boot time
 
     def __init__(self, conn):
         self.lock = threading.Lock()
-        self.gps1 = None                             # (receive time, lat, lon, fix_type, satellites)
+        self.gps1 = collections.deque()              # (pixhawk s, lat, lon, v north, v east m/s), 3D fixes only
+        self.t_att = None                            # latest ATTITUDE time (Pixhawk s)
+        self.gps1_clock = None                       # 'fix time' or 'receive time' (said once)
         self.gyro = collections.deque()              # (pixhawk s, roll rad, pitch rad, p, q, r rad/s)
         self.conn = conn
         conn.message_hooks.append(self._hook)
@@ -488,12 +546,32 @@ class Gps1Gyro:
     def _hook(self, _conn, msg):
         t = msg.get_type()
         if t == 'GPS_RAW_INT':
-            if msg.fix_type >= 3 and not (msg.lat == 0 and msg.lon == 0):
-                with self.lock:
-                    self.gps1 = (time.time(), msg.lat / 1e7, msg.lon / 1e7, msg.fix_type, msg.satellites_visible)
+            if msg.fix_type < 3 or (msg.lat == 0 and msg.lon == 0):
+                return
+            with self.lock:
+                if self.t_att is None:
+                    return
+                # ArduPilot: time_usec = time of the fix on the boot clock; anything else -> receive time
+                tb = msg.time_usec / 1e6
+                clock = 'fix time'
+                if abs(tb - self.t_att) > self.GPS1_CLOCK_TOL_S:
+                    tb, clock = self.t_att, 'receive time'
+                if clock != self.gps1_clock:
+                    self.gps1_clock = clock
+                    print(f"   VO: GPS 1 (GPS_RAW_INT) timed by its {clock}", flush=True)
+                v = 0.0 if msg.vel == 65535 else msg.vel / 100.0
+                c = 0.0 if msg.cog == 65535 else math.radians(msg.cog / 100.0)
+                h = self.gps1
+                if h and tb < h[-1][0] - 1.0:
+                    h.clear()
+                if not h or tb > h[-1][0]:
+                    h.append((tb, msg.lat / 1e7, msg.lon / 1e7, v * math.cos(c), v * math.sin(c)))
+                while h and h[0][0] < tb - 10.0:
+                    h.popleft()
         elif t == 'ATTITUDE':
             tb = msg.time_boot_ms / 1000.0
             with self.lock:
+                self.t_att = tb
                 g = self.gyro
                 if g and tb < g[-1][0] - 1.0:          # Pixhawk rebooted
                     g.clear()
@@ -502,13 +580,21 @@ class Gps1Gyro:
                 while g and g[0][0] < tb - self.GYRO_KEEP_S:
                     g.popleft()
 
-    def gps1_now(self):
-        """(lat, lon) of a fresh 3D fix of the real GPS 1, else None."""
-        with self.lock:
-            g = self.gps1
-        if g is None or time.time() - g[0] > self.GPS1_MAX_AGE_S:
+    def gps1_at(self, tb):
+        """(lat, lon) of the real GPS 1 at Pixhawk time tb (s): the nearest 3D-fix sample within GPS1_MAX_AGE_S,
+        moved by its velocity to tb. None without one."""
+        if tb is None:
             return None
-        return g[1], g[2]
+        with self.lock:
+            h = list(self.gps1)
+        if not h:
+            return None
+        g = min(h, key=lambda x: abs(x[0] - tb))
+        dt = tb - g[0]
+        if abs(dt) > self.GPS1_MAX_AGE_S:
+            return None
+        return (g[1] + math.degrees(g[3] * dt / EARTH_R),
+                g[2] + math.degrees(g[4] * dt / (EARTH_R * math.cos(math.radians(g[1])))))
 
     def yaw_change(self, t0, t1):
         """Heading change (deg, clockwise) from Pixhawk time t0 to t1 (s) by integrating the Euler yaw rate
@@ -563,27 +649,6 @@ def wrap180(a):
     return ((a + 180.0) % 360.0) - 180.0
 
 
-class Gps1Origin(dict):
-    """LiveVO.start_pos (sid -> (lat, lon, alt_msl, rel_alt) of the VO origin). Every time LiveVO sets an origin
-    (first photo, take-off) the lat/lon are replaced by the real GPS 1, if it has a fresh 3D fix; the heights stay
-    (barometer). Without GPS 1 the EKF position stays, as before."""
-
-    def __init__(self, gg):
-        super().__init__()
-        self.gg = gg
-
-    def __setitem__(self, sid, pos):
-        g = self.gg.gps1_now() if pos is not None else None
-        if g is None:
-            print(f"   VO cam{sid}: origin = EKF position (no fresh GPS 1 3D fix)", flush=True)
-        else:
-            d = P.ne_from_latlon(pos, g)
-            print(f"   VO cam{sid}: origin = real GPS 1 position (EKF position differs by "
-                  f"{math.hypot(d[0], d[1]):.1f} m: N {d[0]:+.1f}, E {d[1]:+.1f})", flush=True)
-            pos = (g[0], g[1]) + tuple(pos[2:])
-        super().__setitem__(sid, pos)
-
-
 def fc_check(conn, mode):
     """Read the GPS set-up of the Pixhawk (before GpsReader starts) and say what --vo-to-fc will do."""
     names = ['GPS2_TYPE', 'GPS_AUTO_SWITCH', 'GPS_PRIMARY', 'EK3_SRC1_POSXY', 'EK3_SRC1_VELXY']
@@ -627,6 +692,9 @@ def parse():
     ap.add_argument('--fc-nav-before-anchor', action='store_true')
     ap.add_argument('--fc-vel', choices=['ekf', 'vo', 'none'], default='vo')
     ap.add_argument('--fc-sacc', type=float, default=1.0)
+    ap.add_argument('--fc-vlim', type=float, default=3.0)
+    ap.add_argument('--fc-vlim-rel', type=float, default=0.3)
+    ap.add_argument('--fc-vmax', type=float, default=15.0)
     a, rest = ap.parse_known_args()
     bad = [x for x in rest if x.startswith('--mp-') or x.startswith('--fc-') or x.startswith('--vo-to')]
     if bad:
@@ -690,7 +758,11 @@ def main():
                 state['params0'] = fc_check(conn, a.vo_to_fc)   # before GpsReader starts
             state['tx'] = MpSender(conn, a.mp_gcs, a.mp_period_s, a.mp_hold_s)
             state['tx'].start()
-            state['gg'] = Gps1Gyro(conn)                 # real GPS 1 (VO origin) + gyro (yaw bridge)
+            from pymavlink.dialects.v20 import ardupilotmega as mavlink2
+            state['gg'] = Gps1Gyro(conn)                 # real GPS 1 (VO origin, reference) + gyro (yaw bridge)
+            conn.mav.command_long_send(conn.target_system, conn.target_component,   # GPS 1 at >= 2 Hz
+                                       mavlink2.MAV_CMD_SET_MESSAGE_INTERVAL, 0,
+                                       mavlink2.MAVLINK_MSG_ID_GPS_RAW_INT, 500000, 0, 0, 0, 0, 0)
         return conn
 
     class LiveVOtoMP(LiveVO0):
@@ -698,11 +770,12 @@ def main():
             super().__init__(calibs, *args, **kw)
             gg = state['gg']
             if gg is not None:                         # 20261219 fixes, see Gps1Gyro
-                self.start_pos = Gps1Origin(gg)
                 for core in self.core.values():
                     core._bridge_yaw = (lambda c: lambda out, att: bridge_yaw_gyro(c, gg, out, att))(core)
-                print("VO: origin = real GPS 1 (GPS_RAW_INT) when it has a 3D fix; failed-step yaw bridge = gyro "
-                      "integration (EKF yaw resets / lane switches ignored)")
+                print("VO: position of each photo = real GPS 1 (GPS_RAW_INT) when it has a 3D fix: VO origin and the "
+                      "reference of vo_log.csv gps_* / step_err_m / cum_err_m (EKF position only without GPS 1); "
+                      "failed-step yaw bridge = gyro integration (EKF yaw resets / lane switches ignored)")
+            self._ref = {}                             # sid -> 'GPS 1' / 'EKF': the reference of the last photo
             if a.vo_to_fc == 'nav' and self.origin_reset_alt <= 0:
                 print("WARNING: --vo-to-fc nav needs the take-off origin reset (--origin-reset-alt > 0): "
                       "navigation will NEVER switch to the VO")
@@ -720,7 +793,8 @@ def main():
                                               a.fc_hacc0, a.fc_hacc_per_m, a.fc_hacc_fill, a.fc_sats,
                                               a.fc_nav_after, params0=state['params0'], log_path=log, vel=a.fc_vel,
                                               sacc=a.fc_sacc, renav=a.fc_renav,
-                                              wait_anchor=not a.fc_nav_before_anchor)
+                                              wait_anchor=not a.fc_nav_before_anchor, vlim_abs=a.fc_vlim,
+                                              vlim_rel=a.fc_vlim_rel, vmax=a.fc_vmax)
                     state['fc'].start()
                     print(f"FC: VO of CAM{a.mp_cam} -> Pixhawk GPS 2 (GPS_INPUT, {a.fc_rate:g} Hz), mode "
                           f"{a.vo_to_fc}" + (f": navigation switches to the VO after take-off + {a.fc_nav_after} "
@@ -732,6 +806,30 @@ def main():
                 else:
                     print(f"WARNING: --vo-to-fc {a.vo_to_fc}: nothing is sent to the flight controller (no VO on "
                           f"CAM{a.mp_cam}, or no Pixhawk)")
+
+        def _process(self, sid, shot, fname, gray, st, t_shot):
+            """The photo's position (lat, lon) = the real GPS 1 at the photo time, heights unchanged (barometer):
+            vo_cap.LiveVO uses it as the VO origin and as the reference of every gps_* / error column."""
+            gg, pos = state['gg'], st.get('pos')
+            ekf = pos
+            if gg is not None and pos is not None:
+                g = gg.gps1_at(None if st.get('shot_time_boot_ms') is None else st['shot_time_boot_ms'] / 1000.0)
+                ref = 'EKF' if g is None else 'GPS 1'
+                if ref != self._ref.get(sid):
+                    print(f"   VO cam{sid} shot {shot}: position reference = "
+                          + ("real GPS 1" if g else "EKF (no GPS 1 3D fix near the photo)"), flush=True)
+                    self._ref[sid] = ref
+                if g is not None:
+                    st = dict(st, pos=(g[0], g[1]) + tuple(pos[2:]))
+            had = set(self.origin_reset), set(self.start_pos)
+            super()._process(sid, shot, fname, gray, st, t_shot)
+            if ekf is not None and ((sid in self.origin_reset and sid not in had[0])
+                                    or (sid in self.start_pos and sid not in had[1])):
+                p = st['pos']
+                d = P.ne_from_latlon(ekf, p)
+                print(f"   VO cam{sid} shot {shot}: VO origin = {self._ref.get(sid, 'EKF')} position"
+                      + (f" (EKF position differs by {math.hypot(d[0], d[1]):.1f} m: N {d[0]:+.1f}, E {d[1]:+.1f})"
+                         if p is not ekf else ""), flush=True)
 
         def _row(self, **kv):                          # called once per photo, with that photo's final VO result
             super()._row(**kv)

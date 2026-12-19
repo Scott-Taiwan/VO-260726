@@ -101,6 +101,9 @@ class Sim:
         self.vo_first, self.reset_done, self.k = True, False, 0
         self.anc_n, self.vo_prev = 0, None    # emulated heading anchor: horizontal VO steps counted
         self.deny_sent = 0                    # anchor phase: SIM_GPS1_ENABLE 0 sends left once nav is on
+        # --spike-steps: VO outliers in the denied phase (20261219 LAND 2: 3 single-photo outliers)
+        self.spikes = {int(x) for x in a.spike_steps.split(',') if x.strip()}
+        self.n_denied, self.spike_off = 0, (0.0, 0.0)
         self.t_shot_next = time.time() + 1.0
         self.pending = []                # (t_due, kwargs)
         self.vo_last = None
@@ -176,6 +179,15 @@ class Sim:
                         ok = True                          # past the record: last error, every step good
                 else:
                     en, ee, ok = 0.0, 0.0, True
+                if self.phase == 'denied' and self.spikes:
+                    self.n_denied += 1
+                    if self.n_denied in self.spikes:    # this photo's step is wrong by --spike-m (kept: as VO)
+                        a_ = self.a; b = math.radians(a_.spike_deg)
+                        self.spike_off = (self.spike_off[0] + a_.spike_m * math.cos(b),
+                                          self.spike_off[1] + a_.spike_m * math.sin(b))
+                        print(f"   spike: denied photo {self.n_denied}: VO step + {a_.spike_m:g} m towards "
+                              f"{a_.spike_deg:g} deg (VO offset now {math.hypot(*self.spike_off):.1f} m)", flush=True)
+                en, ee = en + self.spike_off[0], ee + self.spike_off[1]
                 n, e = ne(*self.home, *tp)
                 lat, lon = ll(*self.home, n + en, e + ee)
                 vo_ne = (n + en, e + ee)
@@ -303,7 +315,8 @@ class Sim:
         print(f"SITL GPS2_TYPE {self.get_param('GPS2_TYPE')}, start {p0}", flush=True)
         self.fc = vo_fc.FcGpsSender(self.c, a.mode, a.fc_rate, a.fc_lag_s, a.fc_timeout_s, 1.0, 0.02, 2.0, None,
                                     a.fc_nav_after, params0=p0, log_path=os.path.join(a.out, 'vo_fc_log.csv'),
-                                    vel=a.fc_vel, renav=a.fc_renav, wait_anchor=not a.fc_nav_before_anchor)
+                                    vel=a.fc_vel, renav=a.fc_renav, wait_anchor=not a.fc_nav_before_anchor,
+                                    vlim_abs=a.fc_vlim, vlim_rel=a.fc_vlim_rel, vmax=a.fc_vmax)
         self.fc.start()
         print("ground: waiting for the EKF, arming ...", flush=True)
         self.pump(15)
@@ -462,6 +475,12 @@ def main():
     ap.add_argument('--fc-vel', choices=['ekf', 'vo', 'none'], default='vo')
     ap.add_argument('--fc-renav', action='store_true', help='vo_fc --fc-renav (take the VO again after a loss)')
     ap.add_argument('--fc-nav-before-anchor', action='store_true', help='vo_fc --fc-nav-before-anchor')
+    ap.add_argument('--fc-vlim', type=float, default=3.0, help='vo_fc --fc-vlim (step speed limit, 0 = off)')
+    ap.add_argument('--fc-vlim-rel', type=float, default=0.3, help='vo_fc --fc-vlim-rel')
+    ap.add_argument('--fc-vmax', type=float, default=15.0, help='vo_fc --fc-vmax')
+    ap.add_argument('--spike-steps', default='', help='VO outliers: denied-phase photo numbers, e.g. 20,21,23')
+    ap.add_argument('--spike-m', type=float, default=5.0, help='outlier size: m added to that VO step')
+    ap.add_argument('--spike-deg', type=float, default=270.0, help='outlier direction (deg from north)')
     ap.add_argument('--anchor-frames', type=int, default=20, help='emulated heading anchor: steps (vo_cap default)')
     ap.add_argument('--instance', type=int, default=0, help='SITL -I: ports 5760 + 10*N')
     ap.add_argument('--param', nargs=2, action='append', default=[], metavar=('NAME', 'VALUE'),
