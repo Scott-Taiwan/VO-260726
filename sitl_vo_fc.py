@@ -7,12 +7,18 @@ The SITL drone flies a recorded route while its "VO" = SITL true position + the 
 delivered --vo-delay s after the photo, failed steps of the record not delivered (as on the Jetson).
 
 Phases (nav mode):
-  ground    VO = true position, GPS 1 normal; arm, take off to --alt in GUIDED
-  climb     take-off origin reset at 2 m, after --fc-nav-after good steps vo_fc switches GPS_PRIMARY to 1
-  denied    GPS 1 switched off (SIM_GPS1_ENABLE 0); the recorded route is flown on the VO alone
+  ground    VO = true position, GPS 1 normal; arm, take off to --alt in GUIDED. vo_fc must NOT switch to the
+            VO on the ground (20261219 fix)
+  climb     take-off origin reset at 2 m (takeoff=True); vo_fc must still wait: no heading anchor yet
+  anchor    the route is flown on GPS 1 until the heading anchor locks (emulated like vo_core: --anchor-frames
+            VO steps >= 10 m high and >= 1 m/s) and vo_fc switches GPS_PRIMARY to 1 (20261219 fix;
+            --fc-nav-before-anchor: old behaviour, switches during the climb)
+  denied    from that moment GPS 1 switched off (SIM_GPS1_ENABLE 0); the rest of the route on the VO alone
   home      back to the take-off point, hover: true distance to it = what VO navigation achieved
-  fallback  GPS 1 on again, VO cut for --cut-s s: vo_fc must go back to GPS 1; VO back -> switches to VO again
+  fallback  GPS 1 on again, VO cut for --cut-s s: vo_fc must go back to GPS 1; VO back -> it must STAY on GPS 1
+            (20261219 fix; --fc-renav: switches to the VO again)
   lost      GPS 1 off again and VO cut for good: the EKF failsafe must land the drone
+Not tested here (no images): the VO origin from GPS 1 and the gyro yaw bridge of vo_fc.LiveVOtoMP.
 
 Output in --out: sitl_log.csv (5 Hz), statustext.txt, sitl_vo_fc.png, summary printed.
 Usage:
@@ -93,6 +99,8 @@ class Sim:
         self.phase = 'ground'
         self.vo_cut = False
         self.vo_first, self.reset_done, self.k = True, False, 0
+        self.anc_n, self.vo_prev = 0, None    # emulated heading anchor: horizontal VO steps counted
+        self.deny_sent = 0                    # anchor phase: SIM_GPS1_ENABLE 0 sends left once nav is on
         self.t_shot_next = time.time() + 1.0
         self.pending = []                # (t_due, kwargs)
         self.vo_last = None
@@ -142,6 +150,7 @@ class Sim:
                     self.st_f.write(line + "\n"); self.st_f.flush()
             self.vo_tick()
             self.log_tick()
+            self.anchor_tick()
             if until is not None and until():
                 return True
         return False
@@ -169,16 +178,33 @@ class Sim:
                     en, ee, ok = 0.0, 0.0, True
                 n, e = ne(*self.home, *tp)
                 lat, lon = ll(*self.home, n + en, e + ee)
+                vo_ne = (n + en, e + ee)
+                if ok and not reset and self.vo_prev is not None and rel >= 10.0 \
+                        and math.dist(vo_ne, self.vo_prev) >= 1.0:
+                    self.anc_n += 1               # as vo_core: VO step >= anchor_min_speed above anchor_min_alt
+                self.vo_prev = vo_ne if ok else None
                 if ok or reset or self.vo_first:
                     self.pending.append((now + self.a.vo_delay, dict(
                         lat=lat, lon=lon, alt_msl=g.alt / 1000.0, t_shot=now, rel_alt=rel,
-                        good=ok and not reset and not self.vo_first, reset=reset or self.vo_first)))
+                        good=ok and not reset and not self.vo_first, reset=reset or self.vo_first,
+                        takeoff=reset, anchor_locked=int(self.anc_n >= self.a.anchor_frames))))
                     self.vo_first = False
         while self.pending and self.pending[0][0] <= now:
             kw = self.pending.pop(0)[1]
             if self.fc is not None:
                 self.fc.update(**kw)
             self.vo_last = (kw['lat'], kw['lon'])
+
+    def anchor_tick(self):
+        """anchor phase: as soon as vo_fc navigates on the VO, GPS 1 off (sent without waiting, inside pump)."""
+        if self.phase == 'anchor' and self.fc is not None and self.fc.confirmed.get('GPS_PRIMARY') == 1:
+            self.phase, self.deny_sent = 'denied', 5
+            print(f"anchor: vo_fc on the VO ({self.anc_n} anchor steps), GPS 1 OFF from here", flush=True)
+        if self.deny_sent and time.time() - getattr(self, 't_deny', 0) > 0.5:
+            self.t_deny = time.time()
+            self.deny_sent -= 1
+            self.c.mav.param_set_send(self.c.target_system, self.c.target_component, b'SIM_GPS1_ENABLE', 0.0,
+                                      mavutil.mavlink.MAV_PARAM_TYPE_INT8)
 
     def log_tick(self):
         now = time.time()
@@ -277,10 +303,12 @@ class Sim:
         print(f"SITL GPS2_TYPE {self.get_param('GPS2_TYPE')}, start {p0}", flush=True)
         self.fc = vo_fc.FcGpsSender(self.c, a.mode, a.fc_rate, a.fc_lag_s, a.fc_timeout_s, 1.0, 0.02, 2.0, None,
                                     a.fc_nav_after, params0=p0, log_path=os.path.join(a.out, 'vo_fc_log.csv'),
-                                    vel=a.fc_vel)
+                                    vel=a.fc_vel, renav=a.fc_renav, wait_anchor=not a.fc_nav_before_anchor)
         self.fc.start()
         print("ground: waiting for the EKF, arming ...", flush=True)
         self.pump(15)
+        print(f"ground: {'FAIL, vo_fc switched to the VO on the ground' if self.fc.nav_on else 'OK, still on GPS 1'}",
+              flush=True)
         self.c.set_mode('GUIDED')
         t_end = time.time() + 180
         while not self.armed() and time.time() < t_end:
@@ -293,20 +321,27 @@ class Sim:
         self.cmd(mavutil.mavlink.MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, a.alt)
         self.pump(90, lambda: self.s['GLOBAL_POSITION_INT'].relative_alt / 1000 > a.alt - 1)
         if a.mode == 'nav':
-            ok = self.pump(20, lambda: self.fc.confirmed.get('GPS_PRIMARY') == 1)
-            print(f"climb done, GPS_PRIMARY {self.fc.confirmed.get('GPS_PRIMARY')} ({'on VO' if ok else 'NOT on VO'})",
-                  flush=True)
-
-        self.phase = 'denied'
-        self.set_param('SIM_GPS1_ENABLE', 0)
-        self.pump(5)
+            ok = self.pump(10, lambda: self.fc.confirmed.get('GPS_PRIMARY') == 1)
+            print(f"climb done, GPS_PRIMARY {self.fc.confirmed.get('GPS_PRIMARY')} ({'on VO' if ok else 'NOT on VO'}), "
+                  f"anchor steps {self.anc_n}/{a.anchor_frames}", flush=True)
+        if a.mode == 'nav' and self.fc.confirmed.get('GPS_PRIMARY') != 1:
+            self.phase = 'anchor'                 # route on GPS 1 until vo_fc takes the VO (anchor_tick)
+            print("anchor: flying the route on GPS 1 until the heading anchor locks", flush=True)
+        else:
+            self.phase = 'denied'
+            self.set_param('SIM_GPS1_ENABLE', 0)
+            self.pump(5)
         for i, (n, e) in enumerate(self.wps):
+            ph = self.phase
             r = self.fly_to(n, e)
             tn, te = self.true_ne()
-            print(f"   wp {i + 1}/{len(self.wps)} ({n:+.1f}, {e:+.1f}) {'reached' if r else 'NOT reached'}: "
-                  f"true {math.dist((tn, te), (n, e)):.2f} m away, mode {self.mode()}", flush=True)
+            print(f"   wp {i + 1}/{len(self.wps)} ({n:+.1f}, {e:+.1f}) [{ph}->{self.phase}] "
+                  f"{'reached' if r else 'NOT reached'}: true {math.dist((tn, te), (n, e)):.2f} m away, "
+                  f"mode {self.mode()}", flush=True)
             if not r and self.mode() != 'GUIDED':
                 break
+        if self.phase == 'anchor':
+            print("anchor: FAIL, vo_fc never switched to the VO on the route", flush=True)
         self.phase = 'home'
         self.fly_to(0.0, 0.0)
         self.pump(10)
@@ -322,8 +357,11 @@ class Sim:
             self.pump(a.cut_s)
             self.vo_cut = False
             ok = self.pump(20, lambda: self.fc.confirmed.get('GPS_PRIMARY') == 1)
+            want = a.fc_renav
             print(f"fallback: VO back, GPS_PRIMARY {self.fc.confirmed.get('GPS_PRIMARY')} "
-                  f"({'switched back to VO' if ok else 'still GPS 1'})", flush=True)
+                  f"({'switched back to VO' if ok else 'still GPS 1'}) -> "
+                  f"{'OK' if ok == want else 'FAIL'} (expected {'VO again (--fc-renav)' if want else 'GPS 1'})",
+                  flush=True)
 
             self.phase = 'lost'
             self.set_param('SIM_GPS1_ENABLE', 0)
@@ -356,7 +394,7 @@ def summarize(out, title=''):
     rows = list(csv.DictReader(open(os.path.join(out, 'sitl_log.csv'))))
     f = lambda x: float(x) if x not in ('', None) else math.nan
     res = {}
-    for ph in ('climb', 'denied', 'home', 'fallback', 'lost'):
+    for ph in ('climb', 'anchor', 'denied', 'home', 'fallback', 'lost'):
         rr = [r for r in rows if r['phase'] == ph and r['armed'] == '1']
         if not rr:
             continue
@@ -422,6 +460,9 @@ def main():
     ap.add_argument('--fc-timeout-s', type=float, default=2.5)
     ap.add_argument('--fc-nav-after', type=int, default=5)
     ap.add_argument('--fc-vel', choices=['ekf', 'vo', 'none'], default='vo')
+    ap.add_argument('--fc-renav', action='store_true', help='vo_fc --fc-renav (take the VO again after a loss)')
+    ap.add_argument('--fc-nav-before-anchor', action='store_true', help='vo_fc --fc-nav-before-anchor')
+    ap.add_argument('--anchor-frames', type=int, default=20, help='emulated heading anchor: steps (vo_cap default)')
     ap.add_argument('--instance', type=int, default=0, help='SITL -I: ports 5760 + 10*N')
     ap.add_argument('--param', nargs=2, action='append', default=[], metavar=('NAME', 'VALUE'),
                     help='extra SITL parameter, e.g. --param EK3_SRC1_VELXY 0')
@@ -430,6 +471,7 @@ def main():
     if a.summary_only:
         summarize(a.out)
         return
+    a.out = os.path.abspath(a.out)        # SITL runs in <out>/sitl_run: a relative --defaults path would not load
     if a.instance and a.connect == 'tcp:127.0.0.1:5760':
         a.connect = f"tcp:127.0.0.1:{5760 + 10 * a.instance}"
     sim = Sim(a)
