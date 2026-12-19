@@ -20,6 +20,17 @@ Phases (nav mode):
   lost      GPS 1 off again and VO cut for good: the EKF failsafe must land the drone
 Not tested here (no images): the VO origin from GPS 1 and the gyro yaw bridge of vo_fc.LiveVOtoMP.
 
+Review 20261219 checks (review_1219/審查.md):
+  start     vo_fc.fc_check() runs first, as on the Jetson: with --param GPS_PRIMARY 1 --param GPS_AUTO_SWITCH 0
+            (left by a run that did not end normally) it must set them back to 0 / 1 before anything is sent
+  --gps1-off-ground-s S  SITL boots with GPS 1 OFF (SIM_GPS1_ENABLE 0) and vo_fc sends the VO for S s on the
+            ground before GPS 1 is switched on: the Pixhawk must NOT take the VO by itself (EKF horizontal
+            position from GPS 2 = FAIL; GPS_AUTO_SWITCH 1 picks the better fix)
+  --drop-param-s S  the PARAM_SETs of vo_fc are dropped for S s from its nav request on: vo_fc must keep retrying
+            until the Pixhawk confirms (the old code gave up after 10 sends = 5 s)
+  end       fc.stop() while the link is still read: SITL GPS_PRIMARY / GPS_AUTO_SWITCH must be back
+  --fc-module FILE  test another vo_fc.py (e.g. the old version from git) with the same scenario
+
 Output in --out: sitl_log.csv (5 Hz), statustext.txt, sitl_vo_fc.png, summary printed.
 Usage:
   python3 sitl_vo_fc.py --track rv_c1_reset.csv --out sitl_out
@@ -32,6 +43,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 from pymavlink import mavutil
@@ -39,6 +51,7 @@ from pymavlink import mavutil
 import vo_fc
 
 EARTH_R = vo_fc.EARTH_R
+VF = vo_fc                       # the vo_fc module tested (--fc-module)
 SITL_EXE = os.environ.get('SITL_EXE') or os.path.expanduser(r'~\OneDrive\文件\Mission Planner\sitl\ArduCopter.exe')
 
 
@@ -116,6 +129,8 @@ class Sim:
         self.st_f = open(os.path.join(a.out, 'statustext.txt'), 'w', encoding='utf-8')
         self.target = None
         self.fc = None
+        self.results = []
+        self.t_drop, self.n_dropped = None, 0
 
     def start_sitl(self):
         a = self.a
@@ -128,7 +143,8 @@ class Sim:
         with open(extra, 'w') as f:
             f.write("GPS2_TYPE 14\nGPS_AUTO_SWITCH 1\nGPS_PRIMARY 0\nSIM_GPS2_ENABLE 0\n"
                     f"WPNAV_SPEED {a.speed * 100:.0f}\nFS_EKF_ACTION 1\nEK3_SRC1_POSXY 3\nEK3_SRC1_VELXY 3\n"
-                    "EK3_SRC1_POSZ 1\nRTL_ALT 5000\n" + "".join(f"{n} {v}\n" for n, v in a.param))
+                    "EK3_SRC1_POSZ 1\nRTL_ALT 5000\n" + "".join(f"{n} {v}\n" for n, v in a.param)
+                    + ("SIM_GPS1_ENABLE 0\n" if a.gps1_off_ground_s > 0 else ""))
         base = os.path.join(os.path.dirname(a.sitl_exe), 'default_params', 'copter.parm')
         cmd = [a.sitl_exe, '-M', 'quad', '-O', f"{self.home[0]:.7f},{self.home[1]:.7f},5,250",
                '--defaults', f"{base},{extra}", '-w', '-s', '1', '-I', str(a.instance)]
@@ -311,23 +327,60 @@ class Sim:
     def run(self):
         a = self.a
         self.pump(5)
-        p0 = {'GPS_AUTO_SWITCH': self.get_param('GPS_AUTO_SWITCH'), 'GPS_PRIMARY': self.get_param('GPS_PRIMARY')}
-        print(f"SITL GPS2_TYPE {self.get_param('GPS2_TYPE')}, start {p0}", flush=True)
-        self.fc = vo_fc.FcGpsSender(self.c, a.mode, a.fc_rate, a.fc_lag_s, a.fc_timeout_s, 1.0, 0.02, 2.0, None,
+        p_start = {'GPS_AUTO_SWITCH': self.get_param('GPS_AUTO_SWITCH'), 'GPS_PRIMARY': self.get_param('GPS_PRIMARY')}
+        print(f"SITL GPS2_TYPE {self.get_param('GPS2_TYPE')}, start {p_start}", flush=True)
+        r = VF.fc_check(self.c, a.mode)                  # as vo_fc.main(): may correct leftovers
+        p0, ok = r if isinstance(r, tuple) else (r, True)
+        p0 = {n: p0.get(n) for n in ('GPS_AUTO_SWITCH', 'GPS_PRIMARY')}
+        print(f"start: fc_check -> {p0}, ok {ok}; SITL now GPS_PRIMARY {self.get_param('GPS_PRIMARY')}, "
+              f"GPS_AUTO_SWITCH {self.get_param('GPS_AUTO_SWITCH')}", flush=True)
+        self.result('start: GPS_PRIMARY 0 on the Pixhawk before sending', self.params.get('GPS_PRIMARY') == 0)
+        self.fc = VF.FcGpsSender(self.c, a.mode, a.fc_rate, a.fc_lag_s, a.fc_timeout_s, 1.0, 0.02, 2.0, None,
                                     a.fc_nav_after, params0=p0, log_path=os.path.join(a.out, 'vo_fc_log.csv'),
                                     vel=a.fc_vel, renav=a.fc_renav, wait_anchor=not a.fc_nav_before_anchor,
                                     vlim_abs=a.fc_vlim, vlim_rel=a.fc_vlim_rel, vmax=a.fc_vmax)
+        if a.drop_param_s > 0:                          # PARAM_SET lost on the link from the nav request on
+            send0 = self.fc.mav.param_set_send
+
+            def ps(*args):
+                if self.fc.nav_on and self.t_drop is None:
+                    self.t_drop = time.time()
+                    print(f"drop: vo_fc PARAM_SETs dropped for {a.drop_param_s:g} s from now", flush=True)
+                if self.t_drop is not None and time.time() < self.t_drop + a.drop_param_s:
+                    self.n_dropped += 1
+                    return None
+                return send0(*args)
+            self.fc.mav.param_set_send = ps
         self.fc.start()
+        if a.gps1_off_ground_s > 0:
+            print(f"ground: GPS 1 OFF since boot, VO sent for {a.gps1_off_ground_s:g} s ...", flush=True)
+            abs_pos = [False]
+
+            def watch():
+                ek, g = self.s.get('EKF_STATUS_REPORT'), self.s.get('GLOBAL_POSITION_INT')
+                if (ek is not None and ek.flags & 16) or (g is not None and (g.lat or g.lon)):
+                    abs_pos[0] = True
+                return False
+            self.pump(a.gps1_off_ground_s, watch)
+            g2 = self.s.get('GPS2_RAW')
+            print(f"ground: GPS 1 off: Pixhawk GPS2_RAW fix {None if g2 is None else g2.fix_type}, EKF horizontal "
+                  f"position {'FROM THE VO (GPS 2)' if abs_pos[0] else 'none'}", flush=True)
+            self.result('ground, GPS 1 off: the Pixhawk does not take the VO by itself', not abs_pos[0])
+            self.set_param('SIM_GPS1_ENABLE', 1)
         print("ground: waiting for the EKF, arming ...", flush=True)
         self.pump(15)
+        g2 = self.s.get('GPS2_RAW')
+        print(f"ground: Pixhawk GPS2_RAW fix {None if g2 is None else g2.fix_type}", flush=True)
         print(f"ground: {'FAIL, vo_fc switched to the VO on the ground' if self.fc.nav_on else 'OK, still on GPS 1'}",
               flush=True)
+        self.result('ground: no nav request', not self.fc.nav_on)
         self.c.set_mode('GUIDED')
         t_end = time.time() + 180
         while not self.armed() and time.time() < t_end:
             self.c.set_mode('GUIDED')
             self.cmd(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
             self.pump(3, self.armed)
+        self.result('arming with vo_fc sending', self.armed())
         if not self.armed():
             sys.exit("could not arm")
         self.phase = 'climb'
@@ -355,6 +408,9 @@ class Sim:
                 break
         if self.phase == 'anchor':
             print("anchor: FAIL, vo_fc never switched to the VO on the route", flush=True)
+        self.result('nav on the VO confirmed by the Pixhawk on the route', self.phase != 'anchor')
+        if a.drop_param_s > 0:
+            print(f"drop: {self.n_dropped} PARAM_SETs dropped", flush=True)
         self.phase = 'home'
         self.fly_to(0.0, 0.0)
         self.pump(10)
@@ -375,6 +431,11 @@ class Sim:
                   f"({'switched back to VO' if ok else 'still GPS 1'}) -> "
                   f"{'OK' if ok == want else 'FAIL'} (expected {'VO again (--fc-renav)' if want else 'GPS 1'})",
                   flush=True)
+            self.result('fallback: GPS selection as expected after the VO is back', ok == want)
+            prim = self.get_param('GPS_PRIMARY')
+            print(f"fallback: SITL GPS_PRIMARY {prim}", flush=True)
+            if not want:
+                self.result('fallback: SITL GPS_PRIMARY 0 (read from SITL)', prim == 0)
 
             self.phase = 'lost'
             self.set_param('SIM_GPS1_ENABLE', 0)
@@ -384,6 +445,7 @@ class Sim:
             print("lost: GPS 1 off and VO cut for good -> expect EKF failsafe / LAND", flush=True)
             self.pump(60, lambda: self.mode() == 'LAND')
             print(f"lost: mode {self.mode()} after {time.time() - t_cut:.1f} s", flush=True)
+            self.result('lost: EKF failsafe LAND', self.mode() == 'LAND')
             self.pump(120, lambda: not self.armed())
             tn, te = self.true_ne()
             print(f"lost: {'landed + disarmed' if not self.armed() else 'still armed'}; true {math.hypot(tn, te):.1f} m "
@@ -392,9 +454,26 @@ class Sim:
             self.c.set_mode('LAND')
             self.pump(120, lambda: not self.armed())
 
+    def result(self, name, ok):
+        self.results.append((name, bool(ok)))
+        print(f"CHECK {'PASS' if ok else 'FAIL'}: {name}", flush=True)
+
     def close(self):
         if self.fc is not None:
-            self.fc.stop()
+            # as on the Jetson (LiveVO.finish before GpsReader.stop): the link is still read while vo_fc restores
+            th = threading.Thread(target=self.fc.stop)
+            th.start()
+            while th.is_alive():
+                self.pump(0.2)
+            want = self.fc.restore if hasattr(self.fc, 'restore') else \
+                {'GPS_PRIMARY': self.fc.params0.get('GPS_PRIMARY', 0),
+                 'GPS_AUTO_SWITCH': self.fc.params0.get('GPS_AUTO_SWITCH', 1)}
+            got = {n: self.get_param(n) for n in want}
+            print(f"end: SITL {got}, wanted {want}", flush=True)
+            self.result('end: GPS selection restored on the Pixhawk',
+                        all(got[n] == float(v) for n, v in want.items()))
+        print("RESULTS: " + ", ".join(f"{n}: {'PASS' if ok else 'FAIL'}" for n, ok in self.results), flush=True)
+        print(f"RESULTS: {sum(ok for _, ok in self.results)}/{len(self.results)} passed", flush=True)
         self.log_f.close()
         self.st_f.close()
         if getattr(self, 'proc', None) is not None:
@@ -485,8 +564,20 @@ def main():
     ap.add_argument('--instance', type=int, default=0, help='SITL -I: ports 5760 + 10*N')
     ap.add_argument('--param', nargs=2, action='append', default=[], metavar=('NAME', 'VALUE'),
                     help='extra SITL parameter, e.g. --param EK3_SRC1_VELXY 0')
+    ap.add_argument('--gps1-off-ground-s', type=float, default=0.0,
+                    help='boot SITL with GPS 1 off and send the VO this long on the ground first (review item 1)')
+    ap.add_argument('--drop-param-s', type=float, default=0.0,
+                    help="drop vo_fc's PARAM_SETs this long from its nav request on (review item 2)")
+    ap.add_argument('--fc-module', default='', help='vo_fc.py file to test (default: the one next to this script)')
     ap.add_argument('--summary-only', action='store_true', help='only summarize / plot an existing --out')
     a = ap.parse_args()
+    global VF
+    if a.fc_module:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('vo_fc_tested', a.fc_module)
+        VF = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(VF)
+        print(f"testing {a.fc_module}", flush=True)
     if a.summary_only:
         summarize(a.out)
         return
