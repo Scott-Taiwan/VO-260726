@@ -23,3 +23,21 @@ Not tested here (SITL has no images): the VO origin from GPS 1 and the gyro yaw 
 offline against the 20261219 flight log (see `../flight_analysis_20261219/`).
 
 Each folder: console.txt, sitl_log.csv (5 Hz), vo_fc_log.csv (what was sent), statustext.txt, sitl_vo_fc.png.
+
+## Step speed limit (`--fc-vlim`, added after the 20261219 second LAND)
+
+vo_fc.py now limits the VO velocity sent to the Pixhawk: at most `--fc-vlim` + `--fc-vlim-rel` * |v| m/s
+(default 3.0 + 0.3 * speed) away from the Pixhawk's own velocity at the middle of the VO step (= the EKF velocity
+innovation), and at most `--fc-vmax` (15 m/s); the part cut off is added to the reported speed accuracy. The
+position is not changed. `sitl_vo_fc.py` got `--fc-vlim/--fc-vlim-rel/--fc-vmax` and `--spike-steps N,N,..
+--spike-m M --spike-deg D` (VO outliers: denied-phase photo N's step + M m towards D deg, kept in the VO as a real
+outlier would be).
+
+| run (folder) | command extra | result |
+|---|---|---|
+| `vlim_default/` | (none: limit on) | all checks OK; denied EKF - true RMS 1.20 m, max 2.19 m, no glitch; home 1.48 m; fallback stays GPS 1; lost: LAND after 3.0 s. Limit used 0 times in 920 nav sends |
+| `spike_vlim_off/` | `--spike-steps 30,31,33 --spike-m 6 --fc-vlim 0` | after the 2nd outlier "EKF variance: over thresholds" -> **EKF Failsafe: changed to Land Mode**, wp 2 not reached (= the 20261219 LAND 2) |
+| `spike_vlim_on/` | `--spike-steps 30,31,33 --spike-m 6` | **no LAND**: all 5 waypoints, home, fallback and lost checks as normal; but the route is flown 18 m off (3 x 6 m outliers stay in the VO), EKF GPS glitch 81 % of the denied phase, EKF - true peak 30.8 m |
+
+The limit stops the failsafe, not the outlier's position error. Instances: `--instance 1/2 --connect
+tcp:127.0.0.1:5770/5780` to run several at once.

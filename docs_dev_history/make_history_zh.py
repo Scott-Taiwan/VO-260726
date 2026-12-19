@@ -90,6 +90,16 @@ PERIODS = [
 <li>新程式組 <code>vo_fc.py</code>：<code>--vo-to-fc gps2</code>／<code>nav</code> 把 VO 當成飛控的 GPS 2，nav 模式起飛後自動切到 VO 導航、VO 中斷自動退回 GPS。</li>
 <li><b>ArduPilot SITL 驗證</b>：抓到兩個設計錯誤（延遲回授造成振盪；送飛控自己的速度造成漂移）並修正；最終版只靠 VO 飛 13A 航線，導航誤差 RMSE 1.30 m，失效處理正確。產出 SITL 驗證報告與程式說明文件。</li></ul>""",
   "141931a、7f53d00、8bbfb8c、a7058e3、0184548、de7dffa、2ae718c、77d82ed、7a9fec3"),
+ ("第 8 期　2026-12-19　第一次「VO 導航」實飛與修正", "飛行 12/19（--vo-to-fc nav）",
+  """<ul>
+<li>第一次讓 Pixhawk <b>實際用 VO 導航</b>（GPS 1 仍在當退路）。VO 的<b>比例尺很準（每步 VO/GPS 1.00）</b>，但<b>方向一路變錯</b>（−21° → −95°），飛 150 m 後偏約 190 m；兩次 EKF Failsafe 自動降落（shot 159、242），使用者手動救回，落地翻倒。</li>
+<li>找到的問題：(1) nav 在<b>地面</b>就啟動（第一張照片被當成起飛）；(2) VO 原點取自 EKF 位置，而 nav 時 EKF 就是 VO 自己 → 錯 10.7 m；
+(3) <b>航向回授迴圈</b>：EKF emergency yaw reset（−47°）與 lane switch（−31°）經由補旋轉寫進 VO 航向，EKF 又拿 VO 速度修正 yaw；
+(4) 單張照片 VO 跳點變成 7.3 m/s 的速度 → 第 2 次降落；(5) 救機時程式自動切回 VO，EKF 跳 63 m。</li>
+<li>修正（vo_fc.py）：地面不切 nav、nav 等航向錨定、VO 原點與 log 參考改用<b>真實 GPS 1</b>、補旋轉改用<b>陀螺儀積分</b>、退回 GPS 1 後整趟不再切回、<b>單步速度上限</b>（VO 速度與飛控速度差 ≤ 3.0 + 0.3 × 速度 m/s）。</li>
+<li>驗證：同一批 300 張照片重播新版，shot 250 誤差 178 → 24 m；SITL 正常航線 RMSE 1.20 m；SITL 注入 3 張 6 m 跳點：關閉上限時 EKF failsafe 降落、開啟後航線飛完（但帶著 18 m 跳點誤差）。</li></ul>
+<div class=find><b>學到：</b>VO 和 EKF <b>互相參考</b>時沒有獨立的航向基準，誤差會自我放大；VO 需要的參考（原點、轉角）必須來自 EKF 以外（GPS 1、陀螺）。log 的「誤差」欄也必須和獨立真值比，否則會看到假的改善。</div>""",
+  "fba93a2、8f8ce0f、ec7452a、3df1775"),
 ]
 
 sections = ""
@@ -118,11 +128,12 @@ ul {{ margin: 3px 0; padding-left: 18px; }} li {{ margin: 2px 0; }}
 </style></head><body>
 <h1>GPS-less 視覺里程計（VO）專案開發紀錄</h1>
 <div class=sub>2026 年 7 月 ～ 12 月・F450 無人機、Jetson Orin Nano、Pixhawk（ArduCopter）・
-GitHub：Scott-Taiwan/VO-260726（73 個 commit）・整理日期 2026-12-13</div>
+GitHub：Scott-Taiwan/VO-260726（77 個 commit）・整理日期 2026-12-13，2026-12-19 更新</div>
 
 <div class=box><b>一句話總結：</b>從「3 張照片誤差 58–85%」開始，經過密集拍攝、相機校正、姿態時間對齊、固定安裝、影像航向與多項實飛問題修正，
 到 12 月中 Jetson 機上即時 VO 已能在不用 GPS 的情況下做到約 <b>1–2 m</b> 的位置誤差（約 180–270 m 航程），
-並完成「VO 當飛控 GPS」的程式與 SITL 模擬驗證（導航誤差 1.30 m），下一步是實機試飛。</div>
+並完成「VO 當飛控 GPS」的程式與 SITL 模擬驗證（導航誤差 1.30 m）。12/19 第一次實機以 VO 導航：比例尺準確，但 VO 與 EKF 互相參考的航向迴圈讓方向誤差放大、兩次自動降落；
+已修正並以重播與 SITL 驗證（SITL 1.20 m），下一步是再次實機試飛。</div>
 
 <table><tr><th class=nw>時期</th><th>主題</th><th>關鍵成果</th></tr>
 <tr><td class=nw>7 月</td><td>專案起步</td><td>SIFT＋RANSAC VO、GPS_INPUT 介面；發現必須密集拍攝</td></tr>
@@ -131,10 +142,12 @@ GitHub：Scott-Taiwan/VO-260726（73 個 commit）・整理日期 2026-12-13</di
 <tr><td class=nw>11 月中下</td><td>拍照程式整理</td><td>雙鏡頭＋GPS 檔名；cam1 閉合誤差 1–3%</td></tr>
 <tr><td class=nw>11/29～12/06</td><td>校正與即時 VO</td><td>姿態內插到拍照瞬間；cam1 焦距 1179 px（舊假設差 46%）；第一支即時 VO 程式</td></tr>
 <tr><td class=nw>12/09～12/11</td><td>固定安裝、影像航向</td><td>影像航向取代羅盤，cam1 2.41 m；Mission Planner 紅線即時顯示</td></tr>
-<tr><td class=nw>12/13</td><td>實飛修正、VO 取代 GPS</td><td>起飛重設原點、失敗補救；機上 1.75 m；vo_fc.py＋SITL 驗證</td></tr></table>
+<tr><td class=nw>12/13</td><td>實飛修正、VO 取代 GPS</td><td>起飛重設原點、失敗補救；機上 1.75 m；vo_fc.py＋SITL 驗證</td></tr>
+<tr><td class=nw>12/19</td><td>第一次 VO 導航實飛</td><td>發現航向回授迴圈、地面切 nav、原點錯 10.7 m、跳點降落；改用 GPS 1／陀螺當參考、單步速度上限</td></tr></table>
 
 <img src="fig_progress_zh.png">
-<div style="font-size:8.5pt;color:#555">各次飛行條件（雲台／固定、高度、航線）不同，且離線分析用第一段 GPS 對齊航向，數字只能看趨勢，不宜逐一嚴格比較。</div>
+<div style="font-size:8.5pt;color:#555">各次飛行條件（雲台／固定、高度、航線）不同，且離線分析用第一段 GPS 對齊航向，數字只能看趨勢，不宜逐一嚴格比較。
+12/19 未列入：那趟飛機本身由 VO 導航，VO 航向被 EKF 回授拉偏，誤差（最大約 190 m）反映的是迴圈問題，不是 VO 本身的精度。</div>
 
 <div class=pb></div>
 {sections}
@@ -145,11 +158,13 @@ GitHub：Scott-Taiwan/VO-260726（73 個 commit）・整理日期 2026-12-13</di
 <li><b>相機一定要校正：</b>焦距假設錯 46% 就讓所有步長錯 46%；cam1 校正後比例誤差只剩 1–2%。</li>
 <li><b>航向是長距離誤差的主因：</b>羅盤會偏 5–7°，改用影像旋轉累積航向、只錨定一次後，航線方向誤差降到 ±2°。</li>
 <li><b>實飛會遇到程式以外的問題：</b>地面搬動、SSH 卡住、天線死角、相機連線不良 — 每次飛行後都做完整分析並把修正寫回程式。</li>
-<li><b>先模擬再上機：</b>SITL 在不冒風險的情況下抓到兩個會讓飛機失控的設計錯誤。</li></ul>
+<li><b>先模擬再上機：</b>SITL 在不冒風險的情況下抓到兩個會讓飛機失控的設計錯誤。</li>
+<li><b>閉迴路和開迴路不一樣：</b>VO 只「紀錄」時很準，一旦飛控拿它導航，VO 和 EKF 互相參考的回授（航向、原點）會讓誤差放大；SITL 沒有影像，抓不到這類問題，要靠實飛 log 重播。</li></ul>
 
 <h2>下一步</h2>
 <ul>
-<li>依《VO 送入飛控程式流程與使用說明》第 7 節分階段試飛：gps2 備援 → nav（真 GPS 當退路）→ 中途斷 VO → 真正無 GPS。</li>
+<li>Jetson 已更新到 3df1775；依《VO 送入飛控程式流程與使用說明》第 7 節再做一次 nav 試飛（先用 GPS 1 平飛完成航向錨定、速度 ≤ 5 m/s、避開樹林）。</li>
+<li>VO 跳點的位置誤差（速度上限只防降落）：在 vo_core 端剔除可疑步；評估 <code>EK3_GSF_RST_MAX 0</code> 防止 EKF 自己的 yaw reset。</li>
 <li>更多地面種類（草地、水泥、水面旁）與更長航程的資料，檢驗 VO 連續失敗與累積誤差。</li>
 <li>結合絕對定位（衛星圖磚比對，gpsless_mapping／superpoint）定期重設 VO 原點，消除長距離累積誤差。</li></ul>
 </body></html>"""
