@@ -74,11 +74,13 @@ for i, (n, e) in enumerate(pts[1:], 1):
     ax.plot(e, n, "s", ms=11, color="white", mec=INK, mew=1.6, zorder=5)
     ax.text(e + 3, n + 3, f"WP{i}", fontsize=10, fontweight="bold", color=INK)
 ax.plot(0, 0, "^", ms=13, mfc="white", mec=INK, mew=1.8, zorder=6, label="起飛點／懸停 30 s／LAND")
-# expected anchor lock: ~ 12/19 shot 140 = 13 s into leg 1 at 2 m/s
-f = min(1.0, 26.0 / L[0])
-ax.plot(f * xs[1], f * ys[1], "*", ms=16, color="#ffc400", mec=INK, zorder=7, label="預計錨定鎖定、切到 VO（約進入第 1 段 10–20 s）")
-ax.annotate("12/19 同一段：shot 140 鎖定\n（開始平飛後約 13 s）", (f * xs[1], f * ys[1]), (-1, -42),
-            fontsize=8.5, color=INK2, ha="right", arrowprops=dict(arrowstyle="-", color=INK2, lw=0.7))
+# expected anchor lock: AUTO climbs vertically (no samples), so ~2 s acceleration + 20 samples x 1 s = ~22 s,
+# ~44 m into leg 1 (12/19: 8 samples already in the manual climb, locked 13 s into level flight)
+f = min(1.0, 44.0 / L[0])
+ax.plot(f * xs[1], f * ys[1], "*", ms=16, color="#ffc400", mec=INK, zorder=7, label="預計錨定鎖定、切到 VO（進入第 1 段約 20–25 s、約 44 m）")
+ax.annotate("AUTO 垂直爬升不收樣本：\n加速約 2 s + 20 張 × 1 s ≈ 22 s\n（12/19 爬升時已先收 8 張，平飛 13 s 就鎖定）", (f * xs[1], f * ys[1]), (-2, -74),
+            fontsize=8.5, color=INK2, ha="right", bbox=dict(fc="white", ec="none", pad=1),
+            arrowprops=dict(arrowstyle="-", color=INK2, lw=0.7))
 segs = [(pts[i], pts[i + 1], L[i]) for i in range(len(pts) - 1)] + [(pts[-1], pts[1], close), (pts[-1], (0.0, 0.0), back)]
 for (n0, e0), (n1, e1), d in segs:                   # distance label 6 m off the leg, on its left side
     dn, de = n1 - n0, e1 - e0; k = 6.0 / math.hypot(dn, de)

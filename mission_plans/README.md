@@ -19,7 +19,7 @@
 | 0 | HOME | 上傳後由飛控換成實際 Home |
 | 1 | TAKEOFF 50 m | 垂直爬升（約 20 s）。爬升時水平速度太小，幾乎不收錨定樣本 |
 | 2 | DO_CHANGE_SPEED 2 m/s | 和 12/19 的 WPNAV_SPEED 200 相同；錨定需要 ≥ 1 m/s |
-| 3–6 | WP1 → WP2 → WP3 → WP4 | **第 1 圈**：前 68 m（起飛點 → WP1，約 34 s）是錨定段；預計進入這段 10–20 s 後錨定鎖定（12/19 同一段在開始平飛後 13 s 鎖定），程式隨即把 Pixhawk 切到 VO |
+| 3–6 | WP1 → WP2 → WP3 → WP4 | **第 1 圈**：前 68 m（起飛點 → WP1，約 34 s）是錨定段；預計進入這段約 20–25 s（離起飛點約 44 m）錨定鎖定，程式隨即把 Pixhawk 切到 VO。AUTO 是垂直爬升，爬升時收不到樣本，所以要加速約 2 s + 20 張 × 1 s ≈ 22 s（12/19 手動爬升時已先收了 8 張，所以開始平飛 13 s 就鎖定） |
 | 7–10 | WP1 → WP2 → WP3 → WP4 | **第 2 圈**：VO 導航 |
 | 11 | LOITER_TIME 30 s | 回到起飛點上空 50 m 懸停（見下方「降落前切回 GPS 1」） |
 | 12 | LAND | 原地降落 |
@@ -44,7 +44,7 @@
 |---|---|
 | LOITER 解鎖，手動起飛到 3–5 m | log：`VO origin = GPS 1 position`（起飛原點重設）；**地面不會切到 VO** |
 | 切 **AUTO** | 爬升到 50 m；log：`VO ready, navigation waits for the heading anchor lock` |
-| 飛往 WP1 途中 | log：`heading anchor LOCKED at shot N` → `NAVIGATING ON VO (GPS_PRIMARY 1)` → `GPS_PRIMARY = 1 confirmed`。Mission Planner 上的飛機位置可能小跳 ≲ 1–2 m |
+| 飛往 WP1 途中（約 20–25 s）| log：`heading anchor LOCKED at shot N` → `NAVIGATING ON VO (GPS_PRIMARY 1)` → `GPS_PRIMARY = 1 confirmed`。Mission Planner 上的飛機位置可能小跳 ≲ 1–2 m。VO 有失敗張數時會延後，可能到 WP1 之後才鎖定，這沒有關係：錨定樣本與飛行方向無關，轉彎減速（< 1 m/s）的那幾秒只是不計入 |
 | 第 1 圈剩下的部分與第 2 圈 | 已在 VO 上。航線形狀應和 GPS 1 軌跡一致，偏差 ≲ 5 m；Messages 頁不應出現 `GPS Glitch`、`EKF variance` |
 | 回起飛點懸停 30 s | 見下一節 |
 | LAND | 低於約 5 m 時 VO 會失敗，2.5 s 後程式自動退回 GPS 1（之後整趟留在 GPS 1） |
