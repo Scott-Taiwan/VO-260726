@@ -1,0 +1,9 @@
+vo_ok 0 differences
+anchor_locked 0 differences
+yaw_bridge_deg 0 differences
+cum_err_m 0 differences
+vo_lat 0 differences
+vo_lon 0 differences
+lag 0.3 (boot seconds, latest processed shot, nav request) [(577.8, 140, True), (695.2, 257, False)]
+lag 0.6 (boot seconds, latest processed shot, nav request) [(578.2, 140, True), (695.2, 257, False)]
+lag 0.9 (boot seconds, latest processed shot, nav request) [(578.4, 140, True), (695.2, 256, False)]

@@ -1,0 +1,4 @@
+t,phase,event
+104.6,denied,"vo_fc nav ON: 48 good VO steps after take-off, heading anchor locked, VO 1.1 m from GPS 1"
+114.0,denied,DRIFT starts: VO + 0.5 m/s north
+129.6,denied,vo_fc nav OFF: VO 8.7 m from the trusted GPS 1 for 3 photos (limit 7.2 m)

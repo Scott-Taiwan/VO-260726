@@ -1,0 +1,4 @@
+t,phase,event
+101.6,denied,"vo_fc nav ON: 49 good VO steps after take-off, heading anchor locked, VO 1.1 m from GPS 1"
+113.0,denied,"FILLED steps: denied photos [12, 13, 14, 15, 16, 17, 18]"
+116.0,denied,"vo_fc nav OFF: VO lost (1.0 s since the last position, 4.0 s since the last real step)"

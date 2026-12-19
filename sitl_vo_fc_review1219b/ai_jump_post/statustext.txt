@@ -1,0 +1,39 @@
+    0.9 [ground] Barometer 1 calibration complete
+    0.9 [ground] Barometer 2 calibration complete
+    1.4 [ground] ArduPilot Ready
+    1.4 [ground] GPS 2: specified as MAV
+    1.7 [ground] RC7: SaveWaypoint LOW
+    3.4 [ground] EKF3 IMU0 initialised
+    3.4 [ground] EKF3 IMU1 initialised
+    3.4 [ground] AHRS: EKF3 active
+    4.9 [ground] EKF3 IMU0 tilt alignment complete
+    4.9 [ground] EKF3 IMU1 tilt alignment complete
+    5.0 [ground] EKF3 IMU0 MAG0 initial yaw alignment complete
+    5.0 [ground] EKF3 IMU1 MAG0 initial yaw alignment complete
+    6.7 [ground] GPS 2: detected MAV
+    9.1 [ground] GPS 1: probing for u-blox at 230400 baud
+    9.1 [ground] GPS 1: detected u-blox
+   19.6 [ground] EKF3 IMU0 origin set
+   19.6 [ground] Field Elevation Set: 5m
+   19.7 [ground] EKF3 IMU1 origin set
+   21.2 [ground] Arm: GPS 2: not healthy
+   22.0 [ground] PreArm: GPS 2: not healthy
+   24.2 [ground] Arm: GPS 2: not healthy
+   27.2 [ground] Arm: GPS 2: not healthy
+   30.2 [ground] Arm: GPS 2: not healthy
+   33.3 [ground] Arm: GPS 2: not healthy
+   36.3 [ground] Arm: GPS 2: not healthy
+   39.4 [ground] Arm: Need Position Estimate
+   42.4 [ground] Arm: Need Position Estimate
+   42.6 [ground] EKF3 IMU0 is using GPS
+   42.8 [ground] EKF3 IMU1 is using GPS
+   45.4 [ground] Arming motors
+   52.2 [climb] EKF3 IMU0 MAG0 in-flight yaw alignment complete
+   52.2 [climb] EKF3 IMU1 MAG0 in-flight yaw alignment complete
+  320.2 [lost] EKF variance: position lost
+  320.2 [lost] EKF Failsafe: changed to Land Mode
+  327.3 [lost] EKF3 IMU0 stopped aiding
+  327.3 [lost] EKF3 IMU1 stopped aiding
+  334.4 [lost] SmartRTL deactivated: bad position
+  372.7 [lost] SIM Hit ground at 0.497198 m/s
+  374.9 [lost] Disarming motors

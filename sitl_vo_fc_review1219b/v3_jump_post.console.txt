@@ -1,0 +1,167 @@
+SITL started, PID 19772
+SITL heartbeat sys 1
+   SITL:     1.2 [ground] Barometer 1 calibration complete
+   SITL:     1.2 [ground] Barometer 2 calibration complete
+   SITL:     1.9 [ground] ArduPilot Ready
+   SITL:     2.0 [ground] GPS 2: specified as MAV
+   SITL:     2.4 [ground] RC7: SaveWaypoint LOW
+   SITL:     4.9 [ground] EKF3 IMU0 initialised
+   SITL:     4.9 [ground] EKF3 IMU1 initialised
+   SITL:     4.9 [ground] AHRS: EKF3 active
+SITL GPS2_TYPE 14.0, start {'GPS_AUTO_SWITCH': 1.0, 'GPS_PRIMARY': 0.0}
+FC: Pixhawk GPS2_TYPE 14, GPS_AUTO_SWITCH 1, GPS_PRIMARY 0, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3
+FC: set and confirmed: GPS_AUTO_SWITCH 0 -- nav mode: the Pixhawk stays on GPS 1 (no automatic switch to the VO) until navigation asks for the VO; the values above come back at the end
+start: fc_check -> {'GPS_AUTO_SWITCH': 1.0, 'GPS_PRIMARY': 0.0}, ok True; SITL now GPS_PRIMARY 0.0, GPS_AUTO_SWITCH 0.0
+CHECK PASS: start: GPS_PRIMARY 0 on the Pixhawk before sending
+ground: waiting for the EKF, arming ...
+   SITL:     7.3 [ground] EKF3 IMU0 tilt alignment complete
+   SITL:     7.3 [ground] EKF3 IMU1 tilt alignment complete
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.7 s v 0.0 m/s  Pixhawk on GPS1  [no GPS 1 data]
+   SITL:     7.4 [ground] GPS 2: detected MAV
+   SITL:     7.5 [ground] EKF3 IMU0 MAG0 initial yaw alignment complete
+   SITL:     7.5 [ground] EKF3 IMU1 MAG0 initial yaw alignment complete
+   SITL:    15.1 [ground] GPS 1: probing for u-blox at 230400 baud
+   SITL:    15.1 [ground] GPS 1: detected u-blox
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: GPS_INPUT #52 fix 3 hacc 1.0 m age 1.5 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+ground: Pixhawk GPS2_RAW fix 3
+ground: OK, still on GPS 1
+CHECK PASS: ground: no nav request
+   SITL:    22.1 [ground] Arm: AHRS: waiting for home
+   SITL:    23.0 [ground] PreArm: AHRS: waiting for home
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: position compensation NOT from the Pixhawk (Pixhawk position history gap 1.2 s): VO velocity used
+   SITL:    25.2 [ground] Arm: AHRS: waiting for home
+   FC: GPS_INPUT #103 fix 3 hacc 1.0 m age 0.7 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+   SITL:    28.2 [ground] Arm: AHRS: waiting for home
+   SITL:    31.3 [ground] Arm: AHRS: waiting for home
+   SITL:    31.3 [ground] EKF3 IMU0 origin set
+   SITL:    31.4 [ground] Field Elevation Set: 5m
+   SITL:    31.6 [ground] EKF3 IMU1 origin set
+   SITL:    34.2 [ground] Arm: Need Position Estimate
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   SITL:    37.2 [ground] Arm: Need Position Estimate
+   FC: GPS_INPUT #153 fix 3 hacc 1.0 m age 0.7 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+   SITL:    40.3 [ground] Arm: Need Position Estimate
+   SITL:    43.3 [ground] Arm: Need Position Estimate
+   SITL:    46.3 [ground] Arm: Need Position Estimate
+   FC: GPS_INPUT #203 fix 3 hacc 1.0 m age 0.7 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   SITL:    49.4 [ground] Arm: Need Position Estimate
+   FC: position compensation NOT from the Pixhawk (Pixhawk position history gap 0.8 s): VO velocity used
+   SITL:    52.4 [ground] Arm: Need Position Estimate
+   SITL:    55.4 [ground] Arm: Need Position Estimate
+   FC: GPS_INPUT #254 fix 3 hacc 1.0 m age 0.9 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+   SITL:    58.4 [ground] Arm: Need Position Estimate
+   SITL:    61.4 [ground] Arm: Need Position Estimate
+   SITL:    64.5 [ground] Arm: Need Position Estimate
+   SITL:    65.8 [ground] EKF3 IMU0 is using GPS
+   SITL:    66.1 [ground] EKF3 IMU1 is using GPS
+   SITL:    67.5 [ground] Arming motors
+   FC: GPS_INPUT #304 fix 3 hacc 1.0 m age 0.9 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+CHECK PASS: arming with vo_fc sending
+   SITL:    75.9 [climb] EKF3 IMU1 MAG0 in-flight yaw alignment complete
+   SITL:    75.9 [climb] EKF3 IMU0 MAG0 in-flight yaw alignment complete
+   FC: GPS_INPUT #355 fix 3 hacc 1.0 m age 2.1 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted (SITL)]
+   FC: VO LOST: no new position for 2.7 s -> GPS2 no fix
+   FC: VO OK
+   FC: VO ready, navigation waits for the heading anchor lock (on GPS 1 until then)
+   FC: GPS_INPUT #405 fix 3 hacc 1.0 m age 1.1 s v 0.2 m/s  Pixhawk on GPS1  VO-GPS1 0.9/5.0 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #456 fix 3 hacc 1.1 m age 1.3 s v 0.3 m/s  Pixhawk on GPS1  VO-GPS1 1.8/5.1 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #506 fix 3 hacc 1.1 m age 1.3 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.4/5.2 m  [GPS 1 trusted (SITL)]
+climb done, GPS_PRIMARY 0.0 (NOT on VO), anchor steps 0/20
+anchor: flying the route on GPS 1 until the heading anchor locks
+   FC: GPS_INPUT #557 fix 3 hacc 1.2 m age 1.5 s v 1.5 m/s  Pixhawk on GPS1  VO-GPS1 0.8/5.4 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #607 fix 3 hacc 1.5 m age 1.5 s v 1.7 m/s  Pixhawk on GPS1  VO-GPS1 1.1/5.8 m  [GPS 1 trusted (SITL)]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 56 good VO steps after take-off, heading anchor locked, VO 1.3 m from GPS 1
+EVENT   134.7 [anchor] vo_fc nav ON: 56 good VO steps after take-off, heading anchor locked, VO 1.3 m from GPS 1
+anchor: vo_fc on the VO (20 anchor steps), GPS 1 kept ON (--keep-gps1)
+   FC: position compensation NOT from the Pixhawk (Pixhawk position moved 1.4 m in 0.08 s at 2.0 m/s (EKF reset / glitch?)): VO velocity used
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: GPS_INPUT #657 fix 3 hacc 1.9 m age 1.5 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 0.5/6.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+EVENT   146.0 [denied] JUMP during nav: denied photo 12, VO + 111 m north
+   FC: VO step REJECTED (step 117.8 m/s > 20 m/s (impossible)): moved at the mean of the last accepted steps instead
+   FC: GPS_INPUT #708 fix 3 hacc 2.2 m age 0.7 s v 1.4 m/s  Pixhawk on VO  VO-GPS1 0.7/6.8 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   wp 1/5 (-50.9, -43.6) [anchor->denied] reached: true 0.86 m away, mode GUIDED
+   FC: GPS_INPUT #759 fix 3 hacc 2.5 m age 0.8 s v 1.7 m/s  Pixhawk on VO  VO-GPS1 0.5/7.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #809 fix 3 hacc 2.9 m age 0.9 s v 1.3 m/s  Pixhawk on VO  VO-GPS1 0.4/7.8 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #859 fix 3 hacc 3.2 m age 0.9 s v 1.7 m/s  Pixhawk on VO  VO-GPS1 0.9/8.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: GPS_INPUT #910 fix 3 hacc 3.5 m age 1.0 s v 1.7 m/s  Pixhawk on VO  VO-GPS1 1.0/8.8 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #960 fix 3 hacc 3.9 m age 1.1 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 1.1/9.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   wp 2/5 (-2.9, -99.5) [denied->denied] reached: true 0.76 m away, mode GUIDED
+   FC: GPS_INPUT #1010 fix 3 hacc 4.1 m age 1.1 s v 2.4 m/s  Pixhawk on VO  VO-GPS1 1.1/9.7 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: GPS_INPUT #1061 fix 3 hacc 4.6 m age 1.3 s v 3.2 m/s  Pixhawk on VO  VO-GPS1 1.1/10.4 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #1111 fix 3 hacc 5.0 m age 1.3 s v 0.7 m/s  Pixhawk on VO  VO-GPS1 1.5/10.9 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: GPS_INPUT #1161 fix 3 hacc 5.2 m age 1.4 s v 2.3 m/s  Pixhawk on VO  VO-GPS1 0.6/11.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   wp 3/5 (-4.2, -43.4) [denied->denied] reached: true 8.45 m away, mode GUIDED
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: GPS_INPUT #1211 fix 3 hacc 5.7 m age 1.4 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 1.6/12.1 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #1262 fix 3 hacc 6.2 m age 1.5 s v 1.8 m/s  Pixhawk on VO  VO-GPS1 1.2/12.7 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   wp 4/5 (+28.8, -29.2) [denied->denied] reached: true 4.82 m away, mode GUIDED
+   FC: GPS_INPUT #1312 fix 3 hacc 6.5 m age 1.5 s v 0.4 m/s  Pixhawk on VO  VO-GPS1 1.6/13.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #1363 fix 3 hacc 6.9 m age 0.6 s v 1.9 m/s  Pixhawk on VO  VO-GPS1 0.6/13.9 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   FC: GPS_INPUT #1414 fix 3 hacc 7.2 m age 0.9 s v 1.4 m/s  Pixhawk on VO  VO-GPS1 0.9/14.3 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+   wp 5/5 (+5.2, -5.7) [denied->denied] reached: true 0.33 m away, mode GUIDED
+CHECK PASS: nav on the VO confirmed by the Pixhawk on the route
+jump: 1 VO steps rejected, max GPS2(VO) - true in the 15 s after: 2.5 m (last reason step 117.8 m/s > 20 m/s (impossible))
+CHECK PASS: jump: step rejected by vo_fc (n_reject > 0)
+CHECK PASS: jump: GPS2(VO) sent stays < 10 m from the truth after the jump
+CHECK PASS: jump: no LAND, still GUIDED
+   FC: GPS_INPUT #1465 fix 3 hacc 7.5 m age 1.1 s v 0.1 m/s  Pixhawk on VO  VO-GPS1 1.1/14.7 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+home: EKF at take-off point, TRUE 1.02 m away
+   set SIM_GPS1_ENABLE = 1
+   FC: GPS_INPUT #1515 fix 3 hacc 7.5 m age 1.1 s v 0.0 m/s  Pixhawk on VO  VO-GPS1 1.1/14.7 m  [GPS 1 trusted (SITL)]  [NAV ON VO]
+fallback: VO cut for 6 s with GPS 1 on
+   FC: VO LOST: no new position for 2.7 s -> GPS2 no fix
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (2.7 s since the last position, 2.7 s since the last real step)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+EVENT   318.7 [fallback] vo_fc nav OFF: VO lost (2.7 s since the last position, 2.7 s since the last real step)
+   FC: GPS_PRIMARY = 0 confirmed by the Pixhawk
+   FC: Pixhawk CONFIRMED back on GPS 1 (GPS_PRIMARY 0.0)
+   FC: GPS_INPUT #1566 fix 0 hacc 7.5 m age 4.3 s v 0.9 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.7 m  [GPS 1 trusted (SITL)]
+   FC: VO OK
+   FC: GPS_INPUT #1616 fix 0 hacc 7.5 m age 1.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #1666 fix 0 hacc 7.5 m age 1.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+fallback: VO back, GPS_PRIMARY 0.0 (still GPS 1) -> OK (expected GPS 1)
+CHECK PASS: fallback: GPS selection as expected after the VO is back
+fallback: SITL GPS_PRIMARY 0.0
+CHECK PASS: fallback: SITL GPS_PRIMARY 0 (read from SITL)
+   set SIM_GPS1_ENABLE = 0
+lost: GPS 1 off and VO cut for good -> expect EKF failsafe / LAND
+   FC: VO LOST: no new position for 2.7 s -> GPS2 no fix
+   FC: GPS_INPUT #1716 fix 0 hacc 7.5 m age 3.3 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   SITL:   351.7 [lost] EKF3 lane switch 1
+   SITL:   351.7 [lost] EKF3 primary changed:1
+lost: mode LAND after 4.2 s
+CHECK PASS: lost: EKF failsafe LAND
+   SITL:   351.8 [lost] EKF variance: position lost
+   SITL:   351.8 [lost] EKF Failsafe: changed to Land Mode
+   SITL:   359.7 [lost] EKF3 IMU1 stopped aiding
+   SITL:   359.8 [lost] EKF3 IMU0 stopped aiding
+   FC: GPS_INPUT #1767 fix 0 hacc 7.5 m age 13.5 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   SITL:   367.4 [lost] SmartRTL deactivated: bad position
+   FC: GPS_INPUT #1818 fix 0 hacc 7.5 m age 23.7 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #1869 fix 0 hacc 7.5 m age 33.9 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #1919 fix 0 hacc 7.5 m age 43.9 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   FC: GPS_INPUT #1970 fix 0 hacc 7.5 m age 54.0 s v 0.1 m/s  Pixhawk on GPS1  VO-GPS1 1.1/14.8 m  [GPS 1 trusted (SITL)]
+   SITL:   408.2 [lost] SIM Hit ground at 0.497343 m/s
+   SITL:   410.2 [lost] Disarming motors
+   SITL:   410.3 [lost] EKF3 primary changed:0
+lost: landed + disarmed; true 13.8 m from the take-off point
+FC: end of run: Pixhawk confirmed GPS_PRIMARY 0, GPS_AUTO_SWITCH 1
+end: SITL {'GPS_PRIMARY': 0.0, 'GPS_AUTO_SWITCH': 1.0}, wanted {'GPS_PRIMARY': 0.0, 'GPS_AUTO_SWITCH': 1.0}
+CHECK PASS: end: GPS selection restored on the Pixhawk
+RESULTS: start: GPS_PRIMARY 0 on the Pixhawk before sending: PASS, ground: no nav request: PASS, arming with vo_fc sending: PASS, nav on the VO confirmed by the Pixhawk on the route: PASS, jump: step rejected by vo_fc (n_reject > 0): PASS, jump: GPS2(VO) sent stays < 10 m from the truth after the jump: PASS, jump: no LAND, still GUIDED: PASS, fallback: GPS selection as expected after the VO is back: PASS, fallback: SITL GPS_PRIMARY 0 (read from SITL): PASS, lost: EKF failsafe LAND: PASS, end: GPS selection restored on the Pixhawk: PASS
+RESULTS: 11/11 passed
+SITL PID 19772 stopped
+  climb    EKF-true RMS  0.02 max  0.04 m | GPS2(VO)-true RMS  1.13 max  2.34 m | GPS glitch   0% of the time
+  anchor   EKF-true RMS  0.09 max  0.16 m | GPS2(VO)-true RMS  1.58 max  2.18 m | GPS glitch   0% of the time
+  denied   EKF-true RMS  4.03 max 11.14 m | GPS2(VO)-true RMS  1.73 max  4.65 m | GPS glitch   0% of the time
+  home     EKF-true RMS  1.25 max  1.65 m | GPS2(VO)-true RMS  1.33 max  2.23 m | GPS glitch   0% of the time
+  fallback EKF-true RMS  0.68 max  1.26 m | GPS2(VO)-true RMS  1.11 max  1.23 m | GPS glitch   0% of the time
+  lost     EKF-true RMS  8.74 max 14.26 m | GPS2(VO)-true RMS   nan max   nan m | GPS glitch   0% of the time

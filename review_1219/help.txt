@@ -1,0 +1,399 @@
+
+vo_fc.py -- new short-named program set (2026-12-13), the old photo_capture_dualcam_GPS_ATT_VO_imghead*.py are kept:
+    vo_core.py   VO maths (copy of vo_imghead.py)
+    vo_cap.py    cameras + Pixhawk + live VO (copy of photo_capture_dualcam_GPS_ATT_VO_imghead.py)
+    vo_fc.py     THIS entry point = vo_cap.py + Mission Planner display (copy of the _MP program)
+                 + NEW: --vo-to-fc, the VO position sent to the flight controller as a GPS (GPS_INPUT)
+    run_vo_fc.sh launcher (copy of run_photo_capture_dualcam_GPS_ATT_VO_imghead_MP.sh)
+    sitl_vo_fc.py ArduPilot SITL test of --vo-to-fc
+
+MISSION PLANNER DISPLAY (unchanged from the _MP program)
+    VO lat/lon -> Jetson UART -> Pixhawk (only forwards it) -> telemetry radio -> Mission Planner + DualPosition.dll
+    MAVLink V2_EXTENSION type 48001, red line / red dot = VO. Display only.
+
+--vo-to-fc off|gps2|nav   (default off = exactly the old behaviour)
+    The VO position of camera --mp-cam is ALSO sent to the Pixhawk as MAVLink GPS_INPUT, gps_id 1 = the Pixhawk's
+    SECOND GPS. The Pixhawk must have GPS2_TYPE = 14 (MAV); the program reads it at start and warns otherwise.
+    Sent at --fc-rate Hz (default 5) between the photos. A VO position is ~0.5-1.5 s old when it is sent (photo
+    every 1 s + VO time); it is moved on to (now - --fc-lag-s, the 0.2 s delay ArduPilot assumes for a MAV GPS) by
+    the Pixhawk's OWN displacement since the photo (GLOBAL_POSITION_INT history: the EKF is accurate over 1-2 s).
+    Velocity (--fc-vel vo, default): the last VO step velocity (displacement / time between the 2 photos, i.e. the
+    velocity at the middle of the step) + the Pixhawk's own velocity CHANGE since then. SITL showed both simpler
+    choices fail: a smoothed VO velocity (lags ~1 s) made the position control oscillate (+-6 m) until the EKF
+    failsafe; the Pixhawk's own velocity locks the EKF onto its own velocity error (drifted 7 m away from a
+    correct VO position). Height = the Pixhawk's own (barometer) height of the photo; vertical velocity not sent.
+    The reported accuracy (hacc) grows with the VO path length (--fc-hacc0 + --fc-hacc-per-m * path) and after
+    filled steps; no new VO position for --fc-timeout-s -> fix_type 0 (no fix): the Pixhawk then drops GPS2.
+    Sending starts with the first photo on the ground (so GPS2 is present for the arming checks), the VO origin is
+    moved once to the take-off GPS position (--origin-reset-alt), as in the display.
+
+    gps2  VO is a STANDBY GPS. The Pixhawk's own GPS selection (GPS_AUTO_SWITCH, normally 1 = use best) keeps the
+          real GPS (more satellites: VO reports --fc-sats, default 6) and switches to the VO only when the real GPS
+          loses its fix. Nothing on the Pixhawk is changed.
+    nav   VO is THE GPS once in the air: after the take-off origin reset (Pixhawk height >= 2 m; NOT on the ground:
+          20261219 it switched on the ground because the first photo counted as take-off) and --fc-nav-after good
+          VO steps the
+          program sets GPS_AUTO_SWITCH = 0 and GPS_PRIMARY = 1 on the Pixhawk (navigation on the VO) -- and only
+          once the image-heading anchor is LOCKED (--anchor-frames horizontal steps >= --anchor-min-alt), so its
+          compass samples come from an EKF still on GPS 1 (--fc-nav-before-anchor: old behaviour). When VO is
+          lost (--fc-timeout-s) it sets GPS_PRIMARY = 0 again (back to the real GPS, if there is one) and STAYS on
+          GPS 1 for the rest of the run (20261219: retaking the VO during the pilot's recovery made the EKF jump
+          63 m); --fc-renav: take the VO again after --fc-nav-after new good steps (old behaviour). At the end both parameters get their old values back.
+          Check after the flight that GPS_PRIMARY / GPS_AUTO_SWITCH are back (Mission Planner, Full Parameter List).
+
+    20261219 fixes (flight_analysis_20261219/): (1) nav never switches on on the ground (see nav above); (2) the VO
+    ORIGIN (first photo, take-off) is the real GPS 1 (GPS_RAW_INT, fresh 3D fix), not GLOBAL_POSITION_INT = the EKF,
+    which is the VO itself once nav is on (it was 9.8 m off); (3) the failed-step yaw bridge integrates the gyro
+    (ATTITUDE body rates) instead of differencing the EKF yaw: an EKF emergency yaw reset (-47 deg) and lane
+    switches (-31 / +34 deg) had gone into the VO heading as turns the drone never made. Class Gps1Gyro.
+
+    STEP SPEED LIMIT (20261219 second LAND: three single-photo VO outliers, 5.2 / 4.1 / 7.0 m steps that were
+    really 3.5 / 0.55 / 2.5 m, went in as a 7.3 m/s velocity: EKF velocity test ratio 0.65 -> 2.08 -> failsafe LAND).
+    The velocity sent with --fc-vel vo is limited to --fc-vlim + --fc-vlim-rel * |v| m/s around the Pixhawk's own
+    velocity at the middle of the VO step (that difference IS the EKF velocity innovation which trips the failsafe)
+    and to --fc-vmax; the reported speed accuracy grows by the part cut off. Only the velocity: the position stays
+    the VO's, so a correct VO still pulls a wrong EKF back (position, and the velocity by up to the limit per
+    send). Not a step REPLACEMENT: tried offline on the 20261219 log, replacing steps by a prediction from the
+    Pixhawk velocity replaced 19 steps and added up a 40 m offset. vo_fc_log.csv: vo_vn / vo_ve (before the limit),
+    vlim (m/s cut off).
+    SITL (sitl_vo_fc_20261219/): 3 outliers of 6 m injected on the VO-only leg: --fc-vlim 0 -> EKF failsafe LAND at
+    the 2nd; limit on -> no LAND, route flown (18 m off: the outliers stay in the VO); normal VO: limited 0 times.
+
+    SITL (sitl_vo_fc_20261213/): 13A route flown on the VO alone (GPS 1 off) at 1.5 m/s with the recorded 13A
+    VO error: EKF - true RMS 1.3 m, max 2.6 m; VO lost -> GPS 1 in 2.5 s; VO and GPS lost -> LAND in 9.7 s.
+
+    Pixhawk set-up for both modes: GPS2_TYPE 14, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3, EK3_SRC1_POSZ 1 (baro);
+    reboot after GPS2_TYPE. Without a real GPS a VO loss = no position: keep FS_EKF_ACTION (1 = land) set.
+    Test it first in SITL: python3 sitl_vo_fc.py --help
+
+Extra options (all other options: see vo_cap.py; `--help` lists them too):
+  --mp-cam 0|1        camera whose VO is shown / sent (default 1; it needs --calib0 / --calib1)
+  --mp-gcs N          MAVLink system ID of Mission Planner (default 255; 0 = all)
+  --mp-period-s S     display repeat period (default 0.5)
+  --mp-hold-s S       display: stop after this long without a new VO position (default 10)
+  --mp-test S         no cameras: for S seconds send the Pixhawk position moved 5 m north (display ground test)
+  --vo-to-fc MODE     off | gps2 | nav (default off), see above
+  --fc-rate HZ        GPS_INPUT rate (default 5)
+  --fc-lag-s S        position time = now - S (default 0.2 = ArduPilot's delay for a MAV GPS, GPS2_DELAY_MS 0)
+  --fc-timeout-s S    no new VO position for S s -> no fix (default 2.5)
+  --fc-hacc0 M        accuracy at the origin (default 1.0 m)
+  --fc-hacc-per-m K   accuracy growth per metre of VO path (default 0.02 = 2 %)
+  --fc-hacc-fill M    accuracy added per filled (failed) step in a row (default 2.0 m)
+  --fc-sats N         satellites reported (default 6 in both modes: fewer than a real GPS, so that before the
+                      nav switch GPS_AUTO_SWITCH 1 never picks the VO, e.g. on the ground)
+  --fc-nav-after N    nav: good VO steps after take-off before switching (default 5)
+  --fc-renav          nav: after a VO loss take the VO again (default: GPS 1 for the rest of the run)
+  --fc-nav-before-anchor  nav: do not wait for the heading anchor lock (old behaviour; the anchor then samples an
+                      EKF yaw that the VO velocity already pulls)
+  --fc-vel MODE       velocity in GPS_INPUT: vo (default, see above) | ekf (the Pixhawk's own: drifts, SITL test
+                      only) | none (not sent: then set EK3_SRC1_VELXY 0, or the EKF fuses a zero velocity)
+  --fc-sacc M         speed accuracy reported with --fc-vel vo (default 1.0 m/s; VO steps zig-zag ~0.5 m)
+  --fc-vlim V         step speed limit (see STEP SPEED LIMIT above): the VO step velocity sent is at most
+  --fc-vlim-rel K       V + K * |Pixhawk velocity| m/s away from the Pixhawk's own velocity (default 3.0 + 0.3 *
+                        speed; 0 = off)
+  --fc-vmax V         and never faster than V m/s (default 15; 0 = off)
+
+usage: vo_fc.py [-h] [--interval INTERVAL] [--shots SHOTS] [--cam {0,1,both}]
+                [--out-dir OUT_DIR] [--self-check]
+                [--wave-seconds WAVE_SECONDS] [--exposure-ms MIN MAX]
+                [--tnr-mode {0,1,2}] [--tnr-strength TNR_STRENGTH]
+                [--port PORT] [--baud BAUD] [--gps-hz GPS_HZ]
+                [--att-hz ATT_HZ] [--gps-wait-s GPS_WAIT_S]
+                [--camera-latency-ms CAMERA_LATENCY_MS] [--calib0 CALIB0]
+                [--calib1 CALIB1] [--tilt0 {none,body,body_gimbal}]
+                [--tilt1 {none,body,body_gimbal}] [--mount-yaw0 MOUNT_YAW0]
+                [--mount-yaw1 MOUNT_YAW1] [--heading {image,compass}]
+                [--anchor-frames ANCHOR_FRAMES]
+                [--anchor-min-alt ANCHOR_MIN_ALT]
+                [--anchor-min-speed ANCHOR_MIN_SPEED]
+                [--origin-reset-alt ORIGIN_RESET_ALT] [--no-yaw-bridge]
+                [--no-fail-fill] [--fill-max-s FILL_MAX_S]
+                [--ground-offset-m GROUND_OFFSET_M]
+                [--vo-features VO_FEATURES] [--vo-max-ray-deg VO_MAX_RAY_DEG]
+                [--vo-min-inliers VO_MIN_INLIERS] [--allow-nogps]
+
+vo_cap.py -- copy of photo_capture_dualcam_GPS_ATT_VO_imghead.py (2026-12-13) for the new program set:
+    vo_core.py  VO maths (copy of vo_imghead.py)
+    vo_cap.py   cameras + Pixhawk + live VO (this file; same photos, logs and options as the old program)
+    vo_fc.py    entry point: vo_cap.py + Mission Planner display + VO to the flight controller (--vo-to-fc)
+The old programs are kept unchanged. Differences to the old program: imports vo_core, run folders are named
+<time>_vo_cam<N>, and the VO result handed to _row() also carries t_shot / alt_msl / rel_alt (not written to
+vo_log.csv) for vo_fc.py.
+
+photo_capture_dualcam_GPS_ATT_VO_imghead.py -- photo_capture_dualcam_GPS_ATT_VO.py with the live VO
+changed to the best combination found in the 2026-12-09 flight analysis
+(flight_analysis_20261209A, fig8_vo_imghead_zh.png):
+
+  * HEADING FROM THE IMAGES (--heading image, default): each VO step is turned into north/east with the
+    image-integrated heading (the rotation measured between consecutive photos, accumulated), not the
+    compass yaw. On 12/09 the compass drifted 6-7 deg after the first leg and that went straight into
+    every step direction. Roll / pitch from the Pixhawk are still used for the ground projection
+    (--tilt body), and the relative altitude for the scale -- only the yaw source changes.
+  * MOUNT YAW --mount-yaw1 default -7 deg (CAM1 image-up vs the nose; was 0).
+    --mount-yaw0 default -7 deg too (CAM0, since 2026-12-13; was 0): the 12/13 A and B analyses fitted -7.0 and
+    -8.1 deg, and the Jetson cam0 track with 0 needed a +6.9 deg turn on the first leg (RMSE 7.5 m).
+  * NO GPS ALIGNMENT. The image heading is relative, so it is anchored ONCE to the compass: the circular
+    mean of (compass - image heading) over the first --anchor-frames (20) VO steps flown horizontally
+    (VO speed >= --anchor-min-speed 1 m/s) above --anchor-min-alt (10 m). After that the compass is not
+    used. Before the window is full the running mean is used; the cumulative track is (anchor) x (track in
+    the image-heading frame), so the whole track turns consistently when the anchor settles.
+  * FILE NAMES: the gimbal angles (GR/GP/GY, _nogim, _glim..) are NOT in the name any more (both cameras
+    are hard-mounted; photo_log.csv still logs them). For a camera WITH VO the photo is first saved as
+        PHOTO_<yyyymmddhhmmss>_<nn>_cam<N>_<lat>_<lon>_<relalt>m_R<roll>_P<pitch>_Y<yaw>.png
+    and renamed by the VO thread as soon as its VO result is ready (normally < 0.5 s later) to
+        ..._Y<yaw>_VO<vo_lat>_<vo_lon>_E<err>m.png
+        e.g. PHOTO_20261209072950_120_cam1_25.0428961_121.4736311_50.02m_R+1.3_P-2.1_Y241.6_VO25.0428975_121.4736195_E1.18m.png
+    VO<lat>_<lon> = the VO position: GPS position of this camera's FIRST photo + the cumulative VO track
+    (image heading), i.e. where the drone would think it is with VO only; E<err>m = horizontal distance
+    from that VO position to the real GPS position of this photo. Extra markers:
+        _VOfail   this photo's VO step failed (the VO position is the previous one, unchanged)
+        _VOskip   VO was busy, this photo was not processed (no VO position)
+        _Enogps   no GPS position for this photo, so no error value
+    photo_log.csv keeps the name the photo had when it was saved; vo_log.csv has the final name
+    (file) and the saved name (photo_file). Cameras without a calibration file keep the short name.
+  * The VO maths is in vo_imghead.py (no camera / MAVLink code), so the SAME code can be replayed on a PC:
+        python3 replay_vo_imghead.py photo_obtained/<flight folder>
+    Replay of 12/09 A and B, cam1, no GPS used: RMSE 1.7 m / 2.0 m (old program: 7.65 m on A).
+  * --heading compass gives the old behaviour (compass yaw + mount yaw) for comparison; vo_log.csv
+    always also logs the compass-heading track (vo_cmp_cum_*) next to the image-heading one.
+  * ORIGIN RESET AT TAKE-OFF (--origin-reset-alt, default 2 m; added after the 2026-12-13A analysis): the VO
+    position starts at the GPS position of the FIRST photo at or above this relative altitude, not of the first
+    photo of the run. On 12/13A the drone was carried 16.7 m on the ground after the start; with the camera
+    < 0.7 m above the ground almost every VO pair failed, so the VO position kept a 17.6 m offset for the whole
+    flight (VO itself, re-zeroed at take-off: RMSE 0.96 m). The image heading and the anchor are NOT reset.
+    Before take-off the VO runs as before (shown, logged), it is simply discarded at the reset.
+    vo_log.csv column origin_reset = 1 on the take-off photo; from it on vo_cum_* / gps_cum_* / cum_err_m are
+    relative to the take-off point. --origin-reset-alt 0 = old behaviour.
+  * FAILED STEP -> COMPASS CHANGE (default on, --no-yaw-bridge = off): once the anchor window has started, a VO
+    step that fails adds the compass yaw CHANGE between its two photos to the image heading, so a turn during a
+    failed second is not lost for the rest of the flight (the compass is otherwise not used after the anchor).
+    Only the change is used, so a constant compass offset does not get in. vo_log.csv column yaw_bridge_deg.
+  * FAILED STEP -> MEAN VELOCITY (default on, --no-fail-fill = off): in flight (>= --anchor-min-alt) a failed VO
+    step moves the position by the mean velocity of the last 3 good steps x its dt, for at most --fill-max-s
+    (3 s) in a row, then the position is held until VO recovers. vo_log.csv columns fill_north_m / fill_east_m.
+    The photo still gets _VOfail; Mission Planner gets the filled position.
+  * vo_log.csv new columns: compass_deg, heading_deg (image heading used), anchor_deg, anchor_n,
+    anchor_locked, vo_cmp_cum_north_m / vo_cmp_cum_east_m. vo_cum_* is the track of the selected --heading.
+
+Previous version (photo_capture_dualcam_GPS_ATT_VO.py):
+Everything below the next line is exactly as in photo_capture_dualcam_GPS_ATT.py (same photos,
+same file names, same photo_log.csv). New in this version:
+
+  * --calib0 FILE / --calib1 FILE: calibration JSON from camera_calib.py (pinhole or fisheye
+    model: K, D). Only a camera that has a calibration file gets VO.
+  * After each photo is saved, a BACKGROUND thread matches it with that camera's previous photo
+    (CLAHE + SIFT, ratio test), turns the matched pixels into undistorted rays with the
+    calibration (camera_calib.pixels_to_rays), projects them onto the flat ground with the
+    camera attitude at the shot time (interpolated, see TIMING) and the relative altitude, and
+    fits the ground displacement with RANSAC. The step comes out directly in NORTH / EAST metres.
+    Capture timing is not affected: if VO falls behind, a frame is skipped for VO only.
+  * --tilt0 / --tilt1: camera attitude used for the ground projection
+        none         nadir camera, only the compass yaw   (use for a camera on a levelling gimbal)
+        body         body roll / pitch / yaw               (DEFAULT for both: hard-mounted camera)
+        body_gimbal  body x reported gimbal angles
+    Convention as vo_flight_capture_fix2.pixels_to_ground: image-up = body forward, rotated by
+    --mount-yaw0 / --mount-yaw1 (deg, default 0).
+  * vo_log.csv: one row per camera per photo: VO step (north, east, length), the GPS step between
+    the same two shots and the difference, running VO and GPS totals, inliers, fit scale (~1 if
+    altitude and focal length are right) and rotation (~0).
+  * The calibration files are copied into the run folder and summarised in run_args.txt.
+
+Original description:
+photo_capture_dualcam_GPS_ATT.py ¡X photo_capture_dualcam_GPS.py + the drone's
+attitude (roll, pitch, yaw) at the moment of each shot, written into the file
+name and photo_log.csv, for adjusting the VO analysis afterwards.
+
+Same camera behaviour as photo_capture_dualcam_GPS.py: one shot every --interval
+seconds (default 2) until --shots shots (default 10), CAM1 by default, or CAM0
+/ both; TNR OFF by default; no VO / displacement calculation.
+
+GPS: a background thread keeps reading the Pixhawk's GLOBAL_POSITION_INT
+(requested at --gps-hz, default 10 Hz) and keeps only the LATEST fix. Right
+after each shot's frames are grabbed, that latest fix is taken, so the name
+holds where the drone was at that moment (gps age is logged; normally
+< 1/gps-hz s). relative height = GLOBAL_POSITION_INT.relative_alt, i.e. metres
+above the HOME (arming / take-off) point, not above the ground under the drone.
+
+ATTITUDE (new): the same thread also reads the Pixhawk's ATTITUDE message
+(requested at --att-hz, default 20 Hz) and keeps the latest one:
+    roll  deg, + = right wing down
+    pitch deg, + = nose up
+    yaw   deg 0-360, the EKF heading (compass-based, clockwise from North)
+These are the BODY (airframe) angles. A gimbal camera's own angles differ:
+if the gimbal reports itself through the Pixhawk (GIMBAL_DEVICE_ATTITUDE_STATUS
+or MOUNT_STATUS) those are logged too, in photo_log.csv only -- passively read,
+nothing is sent to the gimbal. The body angular rates (deg/s) are also logged,
+so a shot taken during a fast turn can be recognised afterwards.
+
+TIMING (no time difference between photo and GPS / attitude): at 57600 baud the
+MAVLink link is almost full, so messages arrive in bursts 50-150 ms after the
+Pixhawk produced them -- "the latest received value" belonged to an EARLIER
+moment than the shot. So every ATTITUDE / GLOBAL_POSITION_INT is kept with its
+Pixhawk time stamp (time_boot_ms); each camera's grab time is mapped onto the
+Pixhawk clock (offset = minimum receive delay over the last 20 s, so congestion
+does not shift it), the program waits (<= 0.35 s) for the first sample AFTER the
+shot, and interpolates between the samples just before and just after it.
+Console / photo_log.csv: att_dt / gps_dt = 0 ms and att_interp / gps_interp = 1
+when interpolated; shot_time_boot_ms = the shot time on the Pixhawk clock.
+--camera-latency-ms (default 0, uncalibrated) moves the shot time earlier to
+allow for the camera pipeline delay before cap.read() returns.
+
+Startup: connects to the Pixhawk and waits up to --gps-wait-s (default 30) for
+a first GPS fix. No Pixhawk or no fix -> it stops, unless --allow-nogps is
+given (then files are named ..._nogps). An attitude message normally arrives
+within a second of connecting; if none arrives, names get _noatt.
+
+Output: photo_obtained/<yyyymmdd_hhmmss>_photo_dualcam_GPS_ATT_cam<1|0|both>/
+    [imghead version: NO GR/GP/GY / _nogim / _gimstale / _glim in the name; _VO.._E..m added -- see the top]
+    PHOTO_<yyyymmddhhmmss>_<nn>_cam<0|1>_<lat>_<lon>_<relalt>m_R<roll>_P<pitch>_Y<yaw>_GR<groll>_GP<gpitch>_GY<gyaw>.png
+        e.g. PHOTO_20261204101530_01_cam1_25.0874717_121.6001959_60.25m_R+1.2_P-3.4_Y123.4_GR-1.2_GP+3.4_GY+0.0.png
+        (the first fields are exactly as in photo_capture_dualcam_GPS.py, so
+         existing parsers that read shot/lat/lon/height by position still work)
+        R/P/Y    = BODY (airframe) roll / pitch / yaw
+        GR/GP/GY = GIMBAL roll / pitch / yaw as the Pixhawk reports it
+                   (GIMBAL_DEVICE_ATTITUDE_STATUS, or MOUNT_STATUS). There is only
+                   one gimbal, so EVERY camera's name gets the same gimbal angles --
+                   the analysis decides which camera actually sits on the gimbal.
+    ..._nogps_...     no GPS fix has been received yet (only with --allow-nogps)
+    ..._stale_...     the latest GPS fix is older than 2 s (link problem)
+    ..._noatt.png     no ATTITUDE message received yet
+    ..._attstale_...  the attitude is more than 0.5 s away from the shot time
+    ..._nogim.png     the Pixhawk reports no gimbal attitude
+    ..._gimstale.png  the gimbal attitude is more than 0.5 s away from the shot time
+    ..._glimR / _glimP / _glimRP  the gimbal ROLL / PITCH / both are AT their
+                      MNT1_* limit (within 0.3 deg): the gimbal could not
+                      compensate any further, so the camera is tilted by
+                      body + gimbal != 0. The limits are read from the Pixhawk
+                      (MNT1_ROLL_MIN/MAX, MNT1_PITCH_MIN/MAX) at startup and
+                      written to run_args.txt; photo_log.csv: gimbal_at_limit.
+                      Only correct if those parameters match what the gimbal can
+                      physically reach.
+    photo_log.csv     one row per photo: shot, cam, time, file, dt_s,
+                      gps_fresh, lat, lon, alt_msl_m, rel_alt_m, gps_age_s,
+                      heading_deg, fix_type, satellites,
+                      roll_deg, pitch_deg, yaw_deg, att_age_s,
+                      rollspeed_dps, pitchspeed_dps, yawspeed_dps, att_time_boot_ms,
+                      gimbal_src, gimbal_roll_deg, gimbal_pitch_deg, gimbal_yaw_deg,
+                      gimbal_age_s, gimbal_flags,
+                      shot_time_boot_ms, att_interp, gps_interp, att_bracket_ms,
+                      gimbal_interp, gimbal_at_limit
+    run_args.txt      the exact settings of this run
+
+THIS SCRIPT DOES NOT WRITE PARAMETERS TO THE PIXHAWK. It only requests data
+streams (non-persistent; they reset when the Pixhawk reboots) and reads.
+
+Usage (image-heading VO version):
+    python3 photo_capture_dualcam_GPS_ATT_VO_imghead.py --cam both --calib1 calib_cam1.json --exposure-ms 1 5             --shots 300 --interval 1 --self-check            # same as the 12/09A run, new VO (mount -7, image heading)
+    python3 photo_capture_dualcam_GPS_ATT_VO_imghead.py ... --mount-yaw1 -5     # another measured mount yaw
+    python3 photo_capture_dualcam_GPS_ATT_VO_imghead.py ... --heading compass   # old behaviour, for comparison
+
+Usage (original):
+    python3 photo_capture_dualcam_GPS_ATT.py                     # 10 shots, every 2 s, CAM1
+    python3 photo_capture_dualcam_GPS_ATT.py --cam both --shots 300 --interval 1
+    python3 photo_capture_dualcam_GPS_ATT.py --cam 0             # use CAM0 (default CAM1)
+    python3 photo_capture_dualcam_GPS_ATT.py --port /dev/ttyTHS1 --baud 57600
+    python3 photo_capture_dualcam_GPS_ATT.py --att-hz 50         # faster attitude stream
+    python3 photo_capture_dualcam_GPS_ATT.py --allow-nogps       # keep shooting without GPS
+
+options:
+  -h, --help            show this help message and exit
+  --interval INTERVAL   seconds between captures (default 2)
+  --shots SHOTS         number of photos to take (default 10)
+  --cam {0,1,both}, --sensor-id {0,1,both}
+                        which CSI camera(s) to use: 0 = CAM0, 1 = CAM1, both =
+                        CAM0+CAM1 (default 1)
+  --out-dir OUT_DIR     base folder (default: photo_obtained/ next to this
+                        script)
+  --self-check          run the rotate-the-camera frozen-frame self-check
+                        before capturing
+  --wave-seconds WAVE_SECONDS
+  --exposure-ms MIN MAX
+                        shutter (exposure time) range in ms; auto-exposure
+                        stays inside it. Same value twice = fixed shutter,
+                        e.g. 2 2 (default 1 5, from config.py; sensor limit
+                        0.013-683.709)
+  --tnr-mode {0,1,2}    temporal noise reduction: 0=off, 1=fast, 2=high
+                        quality (default 0 = OFF; the camera driver itself
+                        would default to 1 = ON, which smears moving shots)
+  --tnr-strength TNR_STRENGTH
+                        TNR strength -1.0..1.0 (only matters if --tnr-mode >
+                        0; default: not set)
+
+Pixhawk / GPS:
+  --port PORT           Pixhawk serial port (default /dev/ttyTHS1)
+  --baud BAUD           baud rate (default 57600)
+  --gps-hz GPS_HZ       GLOBAL_POSITION_INT rate requested from the Pixhawk
+                        (default 10)
+  --att-hz ATT_HZ       ATTITUDE (roll/pitch/yaw) rate requested from the
+                        Pixhawk (default 20)
+  --gps-wait-s GPS_WAIT_S
+                        seconds to wait for the first GPS fix before giving up
+                        (default 30)
+  --camera-latency-ms CAMERA_LATENCY_MS
+                        how long before cap.read() returns the frame was
+                        really exposed; the shot time used for the
+                        GPS/attitude interpolation is (read time - this).
+                        Uncalibrated (default 0)
+  --allow-nogps         keep shooting even without Pixhawk / GPS fix (files
+                        named ..._nogps)
+
+live VO (only cameras with a calibration file):
+  --calib0 CALIB0       calibration JSON (camera_calib.py) for CAM0 -> VO on
+                        CAM0
+  --calib1 CALIB1       calibration JSON (camera_calib.py) for CAM1 -> VO on
+                        CAM1
+  --tilt0 {none,body,body_gimbal}
+                        attitude for the CAM0 ground projection (default body:
+                        hard-mounted camera)
+  --tilt1 {none,body,body_gimbal}
+                        attitude for the CAM1 ground projection (default body:
+                        hard-mounted; use none when CAM1 is on a gimbal that
+                        keeps it level)
+  --mount-yaw0 MOUNT_YAW0
+                        CAM0 image-up vs nose, degrees (default -7: fitted
+                        -7.0 on 12/13A, -8.1 on 12/13B; was 0)
+  --mount-yaw1 MOUNT_YAW1
+                        CAM1 image-up vs nose, degrees (default -7, from the
+                        2026-12-09 flights)
+  --heading {image,compass}
+                        heading for the VO steps: image = start anchor +
+                        image-integrated rotation (default), compass = Pixhawk
+                        yaw every frame (old behaviour)
+  --anchor-frames ANCHOR_FRAMES
+                        image heading: number of horizontal-flight VO steps
+                        whose compass readings are averaged ONCE for the
+                        absolute heading (default 20)
+  --anchor-min-alt ANCHOR_MIN_ALT
+                        image heading: anchor samples only above this relative
+                        altitude, m (default 10)
+  --anchor-min-speed ANCHOR_MIN_SPEED
+                        image heading: anchor samples only while VO speed >=
+                        this, m/s (default 1; i.e. flying, not hovering or
+                        climbing)
+  --origin-reset-alt ORIGIN_RESET_ALT
+                        take-off: the first photo at or above this relative
+                        altitude (m) becomes the VO origin (its GPS position),
+                        so moving the drone on the ground after the start is
+                        not in the VO position (default 2; 0 = never, origin =
+                        first photo as before)
+  --no-yaw-bridge       image heading: do NOT add the compass yaw change to
+                        the image heading when a VO step fails (default: added
+                        once the anchor window has started, so a turn during a
+                        failed step is kept)
+  --no-fail-fill        do NOT move the position on a failed VO step (default:
+                        moved by the mean velocity of the last 3 good steps,
+                        in flight above --anchor-min-alt, for at most --fill-
+                        max-s in a row)
+  --fill-max-s FILL_MAX_S
+                        longest run of failed steps filled with the mean
+                        velocity, s (default 3; then held)
+  --ground-offset-m GROUND_OFFSET_M
+                        camera height above the ground at the take-off point,
+                        added to relative altitude (default 0.3)
+  --vo-features VO_FEATURES
+                        SIFT features per image (default 2000)
+  --vo-max-ray-deg VO_MAX_RAY_DEG
+                        ignore features more than this far off the optical
+                        axis (default 70; fisheye edges)
+  --vo-min-inliers VO_MIN_INLIERS
+                        minimum matches / inliers for a VO step (default 20)

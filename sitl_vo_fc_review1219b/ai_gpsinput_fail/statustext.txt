@@ -1,0 +1,45 @@
+    1.0 [ground] Barometer 1 calibration complete
+    1.0 [ground] Barometer 2 calibration complete
+    1.5 [ground] ArduPilot Ready
+    1.5 [ground] GPS 2: specified as MAV
+    1.8 [ground] RC7: SaveWaypoint LOW
+    4.3 [ground] EKF3 IMU0 initialised
+    4.3 [ground] EKF3 IMU1 initialised
+    4.3 [ground] AHRS: EKF3 active
+    5.8 [ground] EKF3 IMU0 tilt alignment complete
+    5.8 [ground] EKF3 IMU1 tilt alignment complete
+    5.9 [ground] EKF3 IMU0 MAG0 initial yaw alignment complete
+    5.9 [ground] EKF3 IMU1 MAG0 initial yaw alignment complete
+    6.6 [ground] GPS 2: detected MAV
+   10.8 [ground] GPS 1: probing for u-blox at 230400 baud
+   10.8 [ground] GPS 1: detected u-blox
+   21.2 [ground] Arm: AHRS: waiting for home
+   21.4 [ground] PreArm: AHRS: waiting for home
+   24.2 [ground] Arm: AHRS: waiting for home
+   24.6 [ground] EKF3 IMU0 origin set
+   24.6 [ground] Field Elevation Set: 5m
+   24.8 [ground] EKF3 IMU1 origin set
+   27.3 [ground] Arm: Need Position Estimate
+   30.3 [ground] Arm: Need Position Estimate
+   33.3 [ground] Arm: Need Position Estimate
+   36.3 [ground] Arm: Need Position Estimate
+   39.3 [ground] Arm: Need Position Estimate
+   42.4 [ground] Arm: Need Position Estimate
+   45.4 [ground] Arm: Need Position Estimate
+   48.4 [ground] Arm: Need Position Estimate
+   50.4 [ground] EKF3 IMU0 is using GPS
+   50.6 [ground] EKF3 IMU1 is using GPS
+   51.4 [ground] Arming motors
+   57.3 [climb] EKF3 IMU1 MAG0 in-flight yaw alignment complete
+   57.3 [climb] EKF3 IMU0 MAG0 in-flight yaw alignment complete
+  125.2 [denied] GPS 2: detected MAV
+  324.5 [lost] EKF3 lane switch 1
+  324.5 [lost] EKF3 primary changed:1
+  324.6 [lost] EKF variance: position lost
+  324.6 [lost] EKF Failsafe: changed to Land Mode
+  331.7 [lost] EKF3 IMU0 stopped aiding
+  331.7 [lost] EKF3 IMU1 stopped aiding
+  338.9 [lost] SmartRTL deactivated: bad position
+  379.2 [lost] SIM Hit ground at 0.499497 m/s
+  381.3 [lost] Disarming motors
+  381.3 [lost] EKF3 primary changed:0

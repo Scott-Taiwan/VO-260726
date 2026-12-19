@@ -1,0 +1,4 @@
+t,phase,event
+59.0,climb,"JUMP before nav: photo 8 after take-off, VO + 111 m north"
+101.7,anchor,"vo_fc nav ON: 47 good VO steps after take-off, heading anchor locked, VO 1.0 m from GPS 1"
+286.6,fallback,"vo_fc nav OFF: VO lost (2.6 s since the last position, 2.6 s since the last real step)"

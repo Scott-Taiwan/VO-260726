@@ -1,0 +1,4 @@
+t,phase,event
+134.7,anchor,"vo_fc nav ON: 56 good VO steps after take-off, heading anchor locked, VO 1.3 m from GPS 1"
+146.0,denied,"JUMP during nav: denied photo 12, VO + 111 m north"
+318.7,fallback,"vo_fc nav OFF: VO lost (2.7 s since the last position, 2.7 s since the last real step)"

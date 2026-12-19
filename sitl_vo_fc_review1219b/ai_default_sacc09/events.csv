@@ -1,0 +1,3 @@
+t,phase,event
+108.7,denied,"vo_fc nav ON: 49 good VO steps after take-off, heading anchor locked"
+292.7,fallback,"vo_fc nav OFF: VO lost (2.7 s since the last position, 2.7 s since the last real step)"

@@ -1,0 +1,4 @@
+t,phase,event
+107.6,denied,"vo_fc nav ON: 48 good VO steps after take-off, heading anchor locked, VO 1.1 m from GPS 1"
+119.0,denied,GPS_INPUT FAILS for 6 s
+121.6,denied,vo_fc nav OFF: GPS_INPUT not sent for 2.6 s (13 errors)

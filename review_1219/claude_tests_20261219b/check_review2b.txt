@@ -1,0 +1,150 @@
+== P0-1 position jumps
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: VO step REJECTED (step 113.0 m/s > 20 m/s (impossible)): moved at the mean of the last accepted steps instead
+PASS  111 m jump before nav: rejected, sent position not shifted, no nav request  sent N error -0.0 m, reject 'step 113.0 m/s > 20 m/s (impossible)'
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+PASS    ... next good steps continue from the accepted position (offset of the VO track not taken over)  sent N error 0.0 m, fix 3, nav True
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+PASS    nav on before the post-nav jump  
+   FC: VO step REJECTED (step 113.0 m/s > 20 m/s (impossible)): moved at the mean of the last accepted steps instead
+PASS  111 m jump during nav: rejected, sent position not shifted, nav stays  sent N error 0.0 m
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: VO step REJECTED (step 6.3 m/s is 6.0 m/s from the reference 2.0 m/s (gate 3.6)): moved at the mean of the last accepted steps instead
+   FC: VO step REJECTED (step 6.3 m/s is 6.0 m/s from the reference 2.0 m/s (gate 3.6)): moved at the mean of the last accepted steps instead
+   FC: GPS_INPUT #63 fix 3 hacc 5.4 m age 0.5 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 0.0/5.6 m  [GPS 1 trusted]  [NAV ON VO]
+   FC: VO step REJECTED (step 6.3 m/s is 6.0 m/s from the reference 2.0 m/s (gate 3.6)): moved at the mean of the last accepted steps instead
+PASS  3 x 6 m outliers in a row (same direction): all 3 rejected and logged, sent position not shifted  sent E error 0.0 m, last reason 'step 6.3 m/s is 6.0 m/s from the reference 2.0 m/s (gate 3.6)'
+PASS    ... 3 rejections in a row = 3 s without a real step: still nav (obs timeout 4 s)  
+   FC: VO LOST: no real VO step for 4.0 s (only filled / rejected steps) -> GPS2 no fix
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (1.0 s since the last position, 4.0 s since the last real step)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+   FC: VO step REJECTED (step 6.3 m/s is 6.0 m/s from the reference 2.0 m/s (gate 3.6)): moved at the mean of the last accepted steps instead
+   FC: GPS_PRIMARY = 0 confirmed by the Pixhawk
+   FC: Pixhawk CONFIRMED back on GPS 1 (GPS_PRIMARY 0.0)
+PASS    ... a 4th rejection + a failure: no real step for > 4 s -> VO lost, back to GPS 1  nav False, fix 0
+   gate reason example: step 6.3 m/s is 6.0 m/s from the reference 2.0 m/s (gate 3.6)
+PASS  gate keeps normal steps (2 m/s vs 2 m/s; turning 4 m/s E vs 2.8 m/s NE)  
+== P0-2 drift vs GPS 1
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: VO step REJECTED (step 22.0 m/s > 20 m/s (impossible)): moved at the mean of the last accepted steps instead
+   FC: VO ready, but not consistent with the trusted GPS 1 (last difference 20.0 m, limit 5.4 m): navigation stays on GPS 1
+PASS  before nav: VO 20 m from a trusted GPS 1 -> no nav request  difference 20.0 / limit 5.5 m
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: GPS_INPUT #63 fix 3 hacc 1.4 m age 0.5 s v 2.1 m/s  Pixhawk on VO  VO-GPS1 1.0/5.6 m  [GPS 1 trusted]  [NAV ON VO]
+   FC: GPS_INPUT #124 fix 3 hacc 1.8 m age 0.7 s v 2.1 m/s  Pixhawk on VO  VO-GPS1 6.0/6.2 m  [GPS 1 trusted]  [NAV ON VO]
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO 7.5 m from the trusted GPS 1 for 3 photos (limit 6.4 m)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+PASS  during nav: VO drifting 0.5 m/s from a trusted GPS 1 -> back to GPS 1  after 15 s, difference 7.5 / limit 6.4 m, reason 'VO 7.5 m from the trusted GPS 1 for 3 photos (limit 6.4 m)'
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: GPS_INPUT #63 fix 3 hacc 1.4 m age 0.5 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 0.0/5.5 m  [GPS 1 jumped 30.0 m]  [NAV ON VO]
+PASS  during nav: GPS 1 jumps 30 m (untrusted) -> NOT blamed on the VO, nav stays  state 'GPS 1 jumped 30.0 m'
+   FC: GPS_INPUT #124 fix 3 hacc 1.8 m age 0.7 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 0.0/6.2 m  [GPS 1 trusted]  [NAV ON VO]
+PASS    ... GPS 1 back to normal: trusted again, VO consistent, nav stays  difference 0.0 m
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: GPS_INPUT #63 fix 3 hacc 1.4 m age 0.5 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 0.0/5.5 m  [GPS 1 trusted]  [NAV ON VO]
+PASS  during nav: GPS 1 no fix -> no decision from the difference, nav stays  
+   FC: GPS_INPUT #124 fix 3 hacc 1.8 m age 0.7 s v 2.0 m/s  Pixhawk on VO  VO-GPS1 2.0/6.2 m  [GPS 1 trusted]  [NAV ON VO]
+PASS    ... GPS 1 back, VO 2 m off: nav stays  difference 2.0 m
+== P0-3 fallback really done
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: VO LOST: no new position for 4.2 s -> GPS2 no fix
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (4.2 s since the last position, 4.2 s since the last real step)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+   FC: GPS_INPUT #50 fix 0 hacc 1.3 m age 4.2 s v 2.0 m/s  Pixhawk on unknown  VO-GPS1 0.0/5.5 m  [GPS 1 trusted]
+PASS  write lost: nav off requested, NOT confirmed, still engaged, GPS 2 no fix  Pixhawk GPS_PRIMARY 1, state unknown
+   FC: VO OK
+WARNING: FC: GPS_PRIMARY = 0 NOT confirmed after 10 sends, still trying -- the Pixhawk may STILL be on the VO: GPS 2 reports no fix, its EKF failsafe / vo_failsafe.lua decide
+   FC: GPS_INPUT #105 fix 0 hacc 1.9 m age 0.3 s v 2.0 m/s  Pixhawk on unknown  VO-GPS1 0.0/6.3 m  [GPS 1 trusted]
+PASS    ... VO recovers while the switch is unconfirmed: GPS 2 stays NO FIX (not fed again), no new nav request  fix 0
+   FC: GPS_PRIMARY = 0 confirmed by the Pixhawk (after 13 sends)
+   FC: Pixhawk CONFIRMED back on GPS 1 (GPS_PRIMARY 0.0)
+PASS    ... write gets through: confirmed back on GPS 1, GPS 2 still no fix (rest of the run)  
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: VO LOST: no new position for 4.2 s -> GPS2 no fix
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (4.2 s since the last position, 4.2 s since the last real step)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+   FC: GPS_INPUT #50 fix 0 hacc 1.3 m age 4.2 s v 2.0 m/s  Pixhawk on unknown  VO-GPS1 0.0/5.5 m  [GPS 1 trusted]
+PASS  reply lost: Pixhawk switched, program says unconfirmed (engaged, keeps retrying)  
+WARNING: FC: GPS_PRIMARY = 0 NOT confirmed after 10 sends, still trying -- the Pixhawk may STILL be on the VO: GPS 2 reports no fix, its EKF failsafe / vo_failsafe.lua decide
+   FC: GPS_PRIMARY = 0 confirmed by the Pixhawk (after 11 sends)
+   FC: Pixhawk CONFIRMED back on GPS 1 (GPS_PRIMARY 0.0)
+PASS    ... reply gets through: confirmed  
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: GPS_INPUT #63 fix 3 hacc 1.4 m age 0.5 s v 2.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.6 m  [GPS 1 trusted]  [NAV ON VO]
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): the Pixhawk reports GPS_PRIMARY 0 (vo_failsafe.lua or changed outside)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+   FC: GPS_PRIMARY = 0 confirmed by the Pixhawk
+   FC: Pixhawk CONFIRMED back on GPS 1 (GPS_PRIMARY 0.0, vo_failsafe.lua: primary GPS 1)
+PASS  Pixhawk went back by itself (Lua): program follows (nav off), does NOT ask for the VO again  reason 'the Pixhawk reports GPS_PRIMARY 0 (vo_failsafe.lua or changed outside)'
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: VO LOST: no new position for 4.2 s -> GPS2 no fix
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (4.2 s since the last position, 4.2 s since the last real step)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+   FC: GPS_INPUT #50 fix 0 hacc 1.3 m age 4.2 s v 2.0 m/s  Pixhawk on unknown  VO-GPS1 0.0/5.5 m  [GPS 1 trusted]
+PASS  retry after the state changed sends the CURRENT target (GPS_PRIMARY 0), never the old 1  
+   FC: VO OK
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.3 s v 0.0 m/s  Pixhawk on GPS1  VO-GPS1 0.0/5.0 m  [GPS 1 trusted]
+   FC: NAV REQUEST -> VO (GPS_PRIMARY 1, waiting for the Pixhawk to confirm): 5 good VO steps after take-off, heading anchor locked, VO 0.0 m from GPS 1
+   FC: GPS_PRIMARY = 1 confirmed by the Pixhawk
+   FC: position compensation NOT from the Pixhawk (no Pixhawk position history): VO velocity used
+   FC: VO LOST: no new position for 2.7 s -> GPS2 no fix
+   FC: NAV REQUEST -> GPS 1 (GPS_PRIMARY 0; GPS 2 no fix from now; waiting for the Pixhawk to confirm): VO lost (2.7 s since the last position, 2.7 s since the last real step)
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+   FC: GPS_PRIMARY = 0 confirmed by the Pixhawk
+   FC: Pixhawk CONFIRMED back on GPS 1 (GPS_PRIMARY 0.0)
+PASS  GPS_INPUT fails for > 2.5 s: nav off requested (the Pixhawk loses GPS 2 anyway), params still sent  20 send errors
+== P1 start-up
+FC: Pixhawk GPS2_TYPE 14, GPS_AUTO_SWITCH 1, GPS_PRIMARY 0, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3
+FC: set and confirmed: GPS_AUTO_SWITCH 0 -- nav mode: the Pixhawk stays on GPS 1 (no automatic switch to the VO) until navigation asks for the VO; the values above come back at the end
+PASS  fc_check nav, normal: allowed True  GPS_AUTO_SWITCH now 0.0
+FC: Pixhawk GPS2_TYPE 1, GPS_AUTO_SWITCH 1, GPS_PRIMARY 0, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3
+ERROR: FC: GPS2_TYPE 1 (must be 14 = MAV, then reboot): the Pixhawk ignores the VO GPS
+ERROR: FC: nav REFUSED (fix the Pixhawk set-up)
+PASS  fc_check nav, GPS2_TYPE 1: allowed False  GPS_AUTO_SWITCH now 1.0
+FC: Pixhawk GPS2_TYPE ?, GPS_AUTO_SWITCH 1, GPS_PRIMARY 0, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3
+ERROR: FC: GPS2_TYPE unreadable (must be 14 = MAV, then reboot): the Pixhawk ignores the VO GPS
+ERROR: FC: nav REFUSED (fix the Pixhawk set-up)
+PASS  fc_check nav, GPS2_TYPE unreadable: allowed False  GPS_AUTO_SWITCH now 1.0
+FC: Pixhawk GPS2_TYPE 14, GPS_AUTO_SWITCH 1, GPS_PRIMARY 0, EK3_SRC1_POSXY 0, EK3_SRC1_VELXY 3
+ERROR: FC: EK3_SRC1_POSXY 0 (must be 3 = GPS): the EKF does not use any GPS position
+ERROR: FC: nav REFUSED (fix the Pixhawk set-up)
+PASS  fc_check nav, EK3_SRC1_POSXY 0: allowed False  GPS_AUTO_SWITCH now 1.0
+FC: Pixhawk GPS2_TYPE 14, GPS_AUTO_SWITCH 1, GPS_PRIMARY ?, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3
+ERROR: FC: GPS_PRIMARY / GPS_AUTO_SWITCH unreadable: the GPS switching could not be confirmed
+ERROR: FC: nav REFUSED (fix the Pixhawk set-up)
+PASS  fc_check nav, GPS_PRIMARY unreadable: allowed False  GPS_AUTO_SWITCH now 1.0
+FC: Pixhawk GPS2_TYPE 14, GPS_AUTO_SWITCH 0, GPS_PRIMARY 1, EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3
+WARNING: FC: GPS_PRIMARY 1, GPS_AUTO_SWITCH 0 at the start -- left by a run that did not end normally? The Pixhawk could navigate on the VO from the ground. Setting GPS_PRIMARY 0, GPS_AUTO_SWITCH 1
+ERROR: FC: the Pixhawk did not confirm {'GPS_AUTO_SWITCH': 0.0, 'GPS_PRIMARY': 0.0} (reported {'GPS_AUTO_SWITCH': 0.0})
+PASS  partial write (GPS_PRIMARY not confirmed): refused and the written GPS_AUTO_SWITCH put back  {'GPS_AUTO_SWITCH': 1.0, 'GPS_PRIMARY': 1.0}
+
+28/28 passed

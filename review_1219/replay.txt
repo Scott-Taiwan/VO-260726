@@ -1,0 +1,315 @@
+C:\ChatGPT\VO_20261219\live_vo_gps.py
+log messages 7673
+VO: position of each photo = real GPS 1 (GPS_RAW_INT) when it has a 3D fix: VO origin and the reference of vo_log.csv gps_* / step_err_m / cum_err_m (EKF position only without GPS 1); failed-step yaw bridge = gyro integration (EKF yaw resets / lane switches ignored)
+Mission Planner: VO of CAM1 -> system 1 component 191, to GCS 255 (display only)
+   VO cam1 shot 1: position reference = EKF (no GPS 1 3D fix near the photo)
+   VO cam1 shot 1: VO origin = EKF position
+   VO cam1 shot 2: step 0.15 m (N -0.05, E -0.14)  hdg 245.4 (compass 245.4)  GPS 0.15 m  err 0.044 m  pos err 0.0 m  inliers 80
+   VO cam1 shot 3: step 0.02 m (N +0.00, E +0.02)  hdg 245.5 (compass 245.5)  GPS 0.05 m  err 0.048 m  pos err 0.1 m  inliers 577
+   VO cam1 shot 4: step 0.00 m (N +0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.09 m  err 0.094 m  pos err 0.2 m  inliers 1062
+   VO cam1 shot 5: step 0.00 m (N -0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.10 m  err 0.102 m  pos err 0.3 m  inliers 1071
+   VO cam1 shot 6: step 0.00 m (N +0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.09 m  err 0.090 m  pos err 0.4 m  inliers 1078
+   VO cam1 shot 7: step 0.00 m (N -0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.30 m  err 0.303 m  pos err 0.1 m  inliers 1104
+   VO cam1 shot 8: step 0.00 m (N -0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.05 m  err 0.045 m  pos err 0.0 m  inliers 1105
+   VO cam1 shot 9: step 0.00 m (N -0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.06 m  err 0.059 m  pos err 0.0 m  inliers 1143
+   VO cam1 shot 10: step 0.00 m (N -0.00, E +0.00)  hdg 245.5 (compass 245.5)  GPS 0.05 m  err 0.054 m  pos err 0.1 m  inliers 1127
+   VO cam1 shot 11: step 0.00 m (N -0.00, E +0.00)  hdg 245.4 (compass 245.4)  GPS 0.02 m  err 0.015 m  pos err 0.1 m  inliers 1130
+   VO cam1 shot 12: step 0.00 m (N +0.00, E -0.00)  hdg 245.4 (compass 245.4)  GPS 0.02 m  err 0.015 m  pos err 0.1 m  inliers 1137
+   VO cam1 shot 13: step 0.00 m (N +0.00, E +0.00)  hdg 245.4 (compass 245.4)  GPS 0.02 m  err 0.015 m  pos err 0.1 m  inliers 1124
+   VO cam1 shot 14: step 0.00 m (N +0.00, E -0.00)  hdg 245.4 (compass 245.4)  GPS 0.02 m  err 0.024 m  pos err 0.1 m  inliers 1055
+   VO cam1 shot 15: step 0.00 m (N -0.00, E +0.00)  hdg 245.4 (compass 245.4)  GPS 0.03 m  err 0.035 m  pos err 0.0 m  inliers 905
+   VO cam1 shot 16: step 0.00 m (N +0.00, E -0.00)  hdg 245.4 (compass 245.4)  GPS 0.03 m  err 0.029 m  pos err 0.0 m  inliers 836
+   VO cam1 shot 17: step 0.00 m (N -0.00, E +0.00)  hdg 245.4 (compass 245.4)  GPS 0.02 m  err 0.015 m  pos err 0.0 m  inliers 1000
+   VO cam1 shot 18: step 0.00 m (N -0.00, E +0.00)  hdg 245.3 (compass 245.3)  GPS 0.01 m  err 0.011 m  pos err 0.0 m  inliers 1074
+   VO cam1 shot 19: step 0.00 m (N -0.00, E +0.00)  hdg 245.3 (compass 245.3)  GPS 0.02 m  err 0.015 m  pos err 0.0 m  inliers 1127
+   VO cam1 shot 20: step 0.00 m (N +0.00, E +0.00)  hdg 245.3 (compass 245.3)  GPS 0.03 m  err 0.033 m  pos err 0.0 m  inliers 1024
+   VO cam1 shot 21: step 0.00 m (N -0.00, E +0.00)  hdg 245.3 (compass 245.3)  GPS 0.01 m  err 0.011 m  pos err 0.0 m  inliers 885
+   VO cam1 shot 22: step 0.00 m (N +0.00, E +0.00)  hdg 245.3 (compass 245.3)  GPS 0.01 m  err 0.011 m  pos err 0.1 m  inliers 974
+   VO cam1 shot 23: step 0.00 m (N +0.00, E -0.00)  hdg 245.3 (compass 245.3)  GPS 0.02 m  err 0.015 m  pos err 0.0 m  inliers 978
+   VO cam1 shot 24: step 0.00 m (N +0.00, E +0.00)  hdg 245.3 (compass 245.3)  GPS 0.02 m  err 0.015 m  pos err 0.0 m  inliers 1026
+   VO cam1 shot 25: step 0.02 m (N +0.02, E -0.00)  hdg 249.5 (compass 249.5)  GPS 0.03 m  err 0.016 m  pos err 0.0 m  inliers 113
+   VO cam1 shot 26: FAILED (only 18 RANSAC inliers)
+   VO cam1 shot 27: FAILED (only 6 matches)
+   VO cam1 shot 28: FAILED (only 15 matches)
+   VO cam1 shot 29: FAILED (only 7 matches)
+   VO cam1 shot 30: FAILED (only 3 matches)
+   VO cam1 shot 31: FAILED (only 10 matches)
+   VO cam1 shot 32: FAILED (only 11 matches)
+   VO cam1 shot 33: FAILED (only 15 matches)
+   VO cam1 shot 34: FAILED (only 3 RANSAC inliers)
+   VO cam1 shot 35: FAILED (only 12 matches)
+   VO cam1 shot 36: FAILED (only 6 matches)
+   VO cam1 shot 37: step 0.03 m (N +0.03, E +0.00)  hdg 246.0 (compass 246.0)  GPS 0.09 m  err 0.071 m  pos err 9.7 m  inliers 84
+   VO cam1 shot 38: step 0.02 m (N +0.02, E -0.00)  hdg 248.1 (compass 248.1)  GPS 0.13 m  err 0.115 m  pos err 9.7 m  inliers 423
+   VO cam1 shot 39: step 0.02 m (N -0.01, E -0.02)  hdg 249.2 (compass 249.2)  GPS 0.13 m  err 0.132 m  pos err 9.5 m  inliers 290
+   VO cam1 shot 40: step 0.00 m (N -0.00, E -0.00)  hdg 249.3 (compass 249.3)  GPS 0.07 m  err 0.073 m  pos err 9.5 m  inliers 1305
+   VO cam1 shot 41: step 0.00 m (N -0.00, E -0.00)  hdg 249.5 (compass 249.5)  GPS 0.08 m  err 0.083 m  pos err 9.5 m  inliers 1341
+   VO cam1 shot 42: step 0.00 m (N +0.00, E +0.00)  hdg 249.6 (compass 249.6)  GPS 0.03 m  err 0.032 m  pos err 9.5 m  inliers 1388
+   VO cam1 shot 43: step 0.00 m (N -0.00, E -0.00)  hdg 249.7 (compass 249.7)  GPS 9.48 m  err 9.475 m  pos err 0.1 m  inliers 1426
+   VO cam1 shot 44: step 0.00 m (N -0.00, E +0.00)  hdg 249.9 (compass 249.9)  GPS 0.05 m  err 0.052 m  pos err 0.1 m  inliers 1429
+   VO cam1 shot 45: step 0.00 m (N -0.00, E -0.00)  hdg 250.0 (compass 250.0)  GPS 0.01 m  err 0.011 m  pos err 0.1 m  inliers 1392
+   VO cam1 shot 46: step 0.00 m (N -0.00, E +0.00)  hdg 250.2 (compass 250.2)  GPS 0.05 m  err 0.045 m  pos err 0.1 m  inliers 1479
+   VO cam1 shot 47: step 0.00 m (N +0.00, E +0.00)  hdg 250.3 (compass 250.3)  GPS 0.06 m  err 0.060 m  pos err 0.1 m  inliers 1432
+   VO cam1 shot 48: step 0.00 m (N -0.00, E -0.00)  hdg 250.5 (compass 250.5)  GPS 0.06 m  err 0.055 m  pos err 0.1 m  inliers 1437
+   VO cam1 shot 49: step 0.00 m (N +0.00, E -0.00)  hdg 250.6 (compass 250.6)  GPS 0.03 m  err 0.032 m  pos err 0.1 m  inliers 1455
+   VO cam1 shot 50: step 0.00 m (N +0.00, E -0.00)  hdg 250.8 (compass 250.8)  GPS 0.01 m  err 0.011 m  pos err 0.1 m  inliers 1476
+   VO cam1 shot 51: step 0.00 m (N +0.00, E -0.00)  hdg 250.9 (compass 250.9)  GPS 0.03 m  err 0.032 m  pos err 0.1 m  inliers 1495
+   VO cam1 shot 52: step 0.00 m (N +0.00, E -0.00)  hdg 251.0 (compass 251.0)  GPS 0.05 m  err 0.045 m  pos err 0.0 m  inliers 1493
+   VO cam1 shot 53: step 0.00 m (N +0.00, E -0.00)  hdg 251.1 (compass 251.1)  GPS 0.05 m  err 0.045 m  pos err 0.0 m  inliers 1471
+   VO cam1 shot 54: step 0.00 m (N +0.00, E -0.00)  hdg 251.3 (compass 251.3)  GPS 0.02 m  err 0.023 m  pos err 0.1 m  inliers 1490
+   VO cam1 shot 55: step 0.00 m (N +0.00, E +0.00)  hdg 251.4 (compass 251.4)  GPS 0.00 m  err 0.000 m  pos err 0.1 m  inliers 1479
+   VO cam1 shot 56: step 0.00 m (N -0.00, E +0.00)  hdg 251.5 (compass 251.5)  GPS 0.02 m  err 0.020 m  pos err 0.0 m  inliers 1380
+   VO cam1 shot 57: step 0.00 m (N -0.00, E +0.00)  hdg 251.6 (compass 251.6)  GPS 0.03 m  err 0.032 m  pos err 0.0 m  inliers 1425
+   VO cam1 shot 58: step 0.00 m (N -0.00, E -0.00)  hdg 251.8 (compass 251.8)  GPS 0.04 m  err 0.042 m  pos err 0.0 m  inliers 1467
+   VO cam1 shot 59: step 0.00 m (N -0.00, E -0.00)  hdg 251.9 (compass 251.9)  GPS 0.03 m  err 0.030 m  pos err 0.1 m  inliers 1466
+   VO cam1 shot 60: step 0.00 m (N -0.00, E -0.00)  hdg 252.0 (compass 252.0)  GPS 0.02 m  err 0.020 m  pos err 0.1 m  inliers 1406
+   VO cam1 shot 61: step 0.00 m (N +0.00, E -0.00)  hdg 252.1 (compass 252.1)  GPS 0.01 m  err 0.010 m  pos err 0.1 m  inliers 1453
+   VO cam1 shot 62: step 0.00 m (N -0.00, E -0.00)  hdg 252.2 (compass 252.2)  GPS 0.04 m  err 0.040 m  pos err 0.0 m  inliers 1457
+   VO cam1 shot 63: step 0.00 m (N +0.00, E -0.00)  hdg 252.4 (compass 252.3)  GPS 0.07 m  err 0.070 m  pos err 0.0 m  inliers 1486
+   VO cam1 shot 64: step 0.00 m (N +0.00, E -0.00)  hdg 252.4 (compass 252.4)  GPS 0.07 m  err 0.070 m  pos err 0.1 m  inliers 1496
+   VO cam1 shot 65: step 0.00 m (N -0.00, E -0.00)  hdg 252.6 (compass 252.6)  GPS 0.03 m  err 0.030 m  pos err 0.1 m  inliers 1460
+   VO cam1 shot 66: step 0.00 m (N -0.00, E +0.00)  hdg 252.6 (compass 252.7)  GPS 0.01 m  err 0.010 m  pos err 0.1 m  inliers 1437
+   VO cam1 shot 67: step 0.00 m (N +0.00, E +0.00)  hdg 252.8 (compass 252.8)  GPS 0.04 m  err 0.040 m  pos err 0.1 m  inliers 1434
+   VO cam1 shot 68: step 0.00 m (N -0.00, E +0.00)  hdg 252.9 (compass 252.9)  GPS 0.06 m  err 0.060 m  pos err 0.0 m  inliers 1434
+   VO cam1 shot 69: step 0.00 m (N +0.00, E +0.00)  hdg 253.0 (compass 253.0)  GPS 0.08 m  err 0.080 m  pos err 0.0 m  inliers 1393
+   VO cam1 shot 70: step 0.00 m (N +0.00, E +0.00)  hdg 253.1 (compass 253.1)  GPS 0.05 m  err 0.050 m  pos err 0.1 m  inliers 1464
+   VO cam1 shot 71: step 0.00 m (N +0.00, E -0.00)  hdg 253.2 (compass 253.2)  GPS 0.02 m  err 0.023 m  pos err 0.1 m  inliers 1470
+   VO cam1 shot 72: step 0.00 m (N +0.00, E -0.00)  hdg 253.2 (compass 253.2)  GPS 0.03 m  err 0.030 m  pos err 0.1 m  inliers 1429
+   VO cam1 shot 73: step 0.00 m (N -0.00, E -0.00)  hdg 253.3 (compass 253.3)  GPS 0.07 m  err 0.070 m  pos err 0.0 m  inliers 1456
+   VO cam1 shot 74: step 0.00 m (N +0.00, E -0.00)  hdg 253.4 (compass 253.4)  GPS 0.07 m  err 0.070 m  pos err 0.1 m  inliers 1472
+   VO cam1 shot 75: step 0.00 m (N -0.00, E -0.00)  hdg 253.5 (compass 253.5)  GPS 0.06 m  err 0.060 m  pos err 0.1 m  inliers 1420
+   VO cam1 shot 76: step 0.00 m (N -0.00, E -0.00)  hdg 253.5 (compass 253.5)  GPS 0.01 m  err 0.010 m  pos err 0.1 m  inliers 1476
+   VO cam1 shot 77: step 0.00 m (N -0.00, E +0.00)  hdg 253.6 (compass 253.6)  GPS 0.02 m  err 0.020 m  pos err 0.1 m  inliers 1429
+   VO cam1 shot 78: step 0.00 m (N -0.00, E +0.00)  hdg 253.7 (compass 253.7)  GPS 0.05 m  err 0.050 m  pos err 0.1 m  inliers 1443
+   VO cam1 shot 79: step 0.00 m (N -0.00, E +0.00)  hdg 253.7 (compass 253.7)  GPS 0.05 m  err 0.050 m  pos err 0.0 m  inliers 1467
+   VO cam1 shot 80: step 0.00 m (N +0.00, E +0.00)  hdg 253.8 (compass 253.8)  GPS 0.04 m  err 0.042 m  pos err 0.0 m  inliers 1466
+   VO cam1 shot 81: step 0.00 m (N -0.00, E -0.00)  hdg 253.8 (compass 253.8)  GPS 0.01 m  err 0.010 m  pos err 0.1 m  inliers 1448
+   VO cam1 shot 82: step 0.00 m (N +0.00, E -0.00)  hdg 254.0 (compass 254.0)  GPS 0.02 m  err 0.022 m  pos err 0.0 m  inliers 1238
+   VO cam1 shot 83: step 0.00 m (N -0.00, E +0.00)  hdg 253.9 (compass 253.9)  GPS 0.03 m  err 0.030 m  pos err 0.0 m  inliers 1255
+   VO cam1 shot 84: step 0.00 m (N -0.00, E +0.00)  hdg 254.0 (compass 254.0)  GPS 0.03 m  err 0.032 m  pos err 0.0 m  inliers 1253
+   VO cam1 shot 85: step 0.00 m (N -0.00, E -0.00)  hdg 254.0 (compass 254.0)  GPS 0.02 m  err 0.023 m  pos err 0.1 m  inliers 1314
+   VO cam1 shot 86: step 0.00 m (N +0.00, E +0.00)  hdg 254.1 (compass 254.1)  GPS 0.02 m  err 0.022 m  pos err 0.1 m  inliers 1452
+   VO cam1 shot 87: step 0.00 m (N +0.00, E +0.00)  hdg 254.1 (compass 254.1)  GPS 0.02 m  err 0.024 m  pos err 0.0 m  inliers 1503
+   VO cam1 shot 88: step 0.00 m (N -0.00, E +0.00)  hdg 254.2 (compass 254.2)  GPS 0.04 m  err 0.042 m  pos err 0.0 m  inliers 1505
+   VO cam1 shot 89: step 0.00 m (N -0.00, E +0.00)  hdg 254.2 (compass 254.2)  GPS 0.04 m  err 0.040 m  pos err 0.1 m  inliers 1525
+   VO cam1 shot 90: step 0.00 m (N +0.00, E +0.00)  hdg 254.3 (compass 254.3)  GPS 0.03 m  err 0.030 m  pos err 0.1 m  inliers 1499
+   VO cam1 shot 91: step 0.00 m (N +0.00, E -0.00)  hdg 254.3 (compass 254.3)  GPS 0.01 m  err 0.010 m  pos err 0.1 m  inliers 1457
+   VO cam1 shot 92: step 0.00 m (N -0.00, E -0.00)  hdg 254.3 (compass 254.3)  GPS 0.02 m  err 0.023 m  pos err 0.1 m  inliers 1495
+   VO cam1 shot 93: step 0.00 m (N -0.00, E -0.00)  hdg 254.4 (compass 254.4)  GPS 0.02 m  err 0.020 m  pos err 0.0 m  inliers 1511
+   VO: GPS 1 (GPS_RAW_INT) timed by its fix time
+   VO cam1 shot 94: position reference = real GPS 1
+   VO cam1 shot 94: step 0.00 m (N -0.00, E -0.00)  hdg 254.4 (compass 254.4)  GPS 9.90 m  err 9.897 m  pos err 9.9 m  inliers 1478
+   VO cam1 shot 95: step 0.00 m (N +0.00, E -0.00)  hdg 254.5 (compass 254.5)  GPS 0.06 m  err 0.055 m  pos err 9.9 m  inliers 1505
+   VO cam1 shot 96: step 0.00 m (N -0.00, E -0.00)  hdg 254.5 (compass 254.5)  GPS 0.05 m  err 0.050 m  pos err 9.9 m  inliers 1225
+   VO cam1 shot 97: step 0.00 m (N +0.00, E +0.00)  hdg 254.5 (compass 254.5)  GPS 0.05 m  err 0.049 m  pos err 10.0 m  inliers 943
+   VO cam1 shot 98: step 0.00 m (N +0.00, E +0.00)  hdg 254.6 (compass 254.6)  GPS 0.05 m  err 0.052 m  pos err 10.0 m  inliers 874
+   VO cam1 shot 99: step 0.00 m (N +0.00, E +0.00)  hdg 254.6 (compass 254.6)  GPS 0.04 m  err 0.040 m  pos err 10.0 m  inliers 757
+   VO cam1 shot 100: step 0.00 m (N -0.00, E +0.00)  hdg 254.5 (compass 254.5)  GPS 0.05 m  err 0.048 m  pos err 10.1 m  inliers 710
+   VO cam1 shot 101: step 0.01 m (N -0.00, E -0.01)  hdg 254.3 (compass 254.3)  GPS 0.05 m  err 0.042 m  pos err 10.1 m  inliers 534
+   VO cam1 shot 102: step 0.06 m (N +0.01, E +0.06)  hdg 254.5 (compass 254.5)  GPS 0.02 m  err 0.042 m  pos err 10.1 m  inliers 70
+   VO cam1 shot 103: step 0.18 m (N +0.16, E -0.08)  hdg 245.4 (compass 245.4)  GPS 0.12 m  err 0.115 m  pos err 10.3 m  inliers 24
+   VO cam1 shot 104: FAILED (only 15 matches)
+   VO cam1: take-off at shot 105 (rel_alt 2.3 m >= 2 m): VO origin reset to this GPS position (error before the reset 11.3 m)
+   VO cam1 shot 105: FAILED (only 5 matches)
+   VO cam1 shot 105: VO origin = GPS 1 position (EKF position differs by 10.7 m: N -9.7, E -4.5)
+   VO cam1 shot 106: FAILED (only 1 matches)
+   VO cam1 shot 107: FAILED (only 17 matches)
+   VO cam1 shot 108: step 0.61 m (N +0.56, E -0.24)  hdg 251.3 (compass 251.3)  GPS 0.37 m  err 0.251 m  pos err 0.6 m  inliers 94
+   VO cam1 shot 109: step 0.87 m (N +0.30, E -0.81)  hdg 257.5 (compass 257.5)  GPS 0.77 m  err 0.107 m  pos err 0.6 m  inliers 44
+   VO cam1 shot 110: step 0.46 m (N -0.08, E -0.46)  hdg 254.9 (compass 254.9)  GPS 0.48 m  err 0.102 m  pos err 0.5 m  inliers 67
+   VO cam1 shot 111: step 0.52 m (N +0.38, E -0.35)  hdg 254.1 (compass 254.1)  GPS 0.32 m  err 0.197 m  pos err 0.6 m  inliers 162
+   VO cam1 shot 112: step 0.27 m (N +0.20, E -0.18)  hdg 254.9 (compass 254.9)  GPS 0.09 m  err 0.180 m  pos err 0.8 m  inliers 164
+   VO cam1 shot 113: step 0.25 m (N -0.25, E +0.02)  hdg 258.8 (compass 258.8)  GPS 0.12 m  err 0.155 m  pos err 0.6 m  inliers 144
+   VO cam1 shot 114: step 0.52 m (N +0.15, E -0.50)  hdg 253.4 (compass 253.4)  GPS 0.10 m  err 0.622 m  pos err 1.0 m  inliers 180
+   VO cam1 shot 115: step 0.46 m (N +0.46, E +0.00)  hdg 257.2 (compass 257.2)  GPS 0.25 m  err 0.340 m  pos err 1.4 m  inliers 208
+   VO cam1 shot 116: step 0.09 m (N -0.04, E -0.08)  hdg 256.9 (compass 256.9)  GPS 0.25 m  err 0.331 m  pos err 1.3 m  inliers 74
+   VO cam1 shot 117: step 0.57 m (N -0.18, E -0.54)  hdg 249.9 (compass 249.9)  GPS 0.38 m  err 0.943 m  pos err 2.0 m  inliers 219
+   VO cam1 shot 118: step 0.86 m (N +0.49, E +0.70)  hdg 250.3 (compass 250.3)  GPS 1.04 m  err 0.641 m  pos err 2.6 m  inliers 192
+   VO cam1 shot 119: step 1.21 m (N -0.60, E +1.05)  hdg 249.0 (compass 249.0)  GPS 1.13 m  err 0.368 m  pos err 2.5 m  inliers 258
+   VO cam1 shot 120: step 0.27 m (N +0.17, E +0.22)  hdg 244.8 (compass 245.4)  GPS 1.50 m  err 1.289 m  pos err 3.7 m  inliers 309
+   VO cam1 shot 121: step 2.60 m (N +1.03, E +2.38)  hdg 249.9 (compass 250.4)  GPS 1.45 m  err 1.671 m  pos err 3.5 m  inliers 184
+   VO cam1 shot 122: step 1.72 m (N -1.63, E +0.56)  hdg 252.8 (compass 252.4)  GPS 0.79 m  err 1.210 m  pos err 2.9 m  inliers 159
+   VO cam1 shot 123: step 2.02 m (N +1.96, E -0.49)  hdg 246.7 (compass 249.9)  GPS 0.28 m  err 2.297 m  pos err 4.6 m  inliers 86
+   VO cam1 shot 124: step 1.37 m (N -1.29, E +0.47)  hdg 251.5 (compass 251.0)  GPS 1.64 m  err 1.625 m  pos err 3.6 m  inliers 236
+   VO cam1 shot 125: step 3.63 m (N -1.61, E -3.25)  hdg 250.8 (compass 253.2)  GPS 2.57 m  err 1.075 m  pos err 3.9 m  inliers 288
+   VO cam1 shot 126: step 1.75 m (N -1.40, E -1.06)  hdg 248.3 (compass 249.8)  GPS 3.14 m  err 1.534 m  pos err 3.5 m  inliers 344
+   VO cam1 shot 127: step 4.10 m (N -3.64, E -1.89)  hdg 252.2 (compass 250.3)  GPS 3.36 m  err 2.196 m  pos err 1.3 m  inliers 105
+   VO cam1 shot 128: step 2.72 m (N +0.09, E -2.71)  hdg 252.2 (compass 249.6)  GPS 1.79 m  err 0.933 m  pos err 1.8 m  inliers 159
+   VO cam1 shot 129: step 1.87 m (N +1.56, E -1.03)  hdg 255.4 (compass 252.8)  GPS 1.51 m  err 0.587 m  pos err 2.1 m  inliers 200
+   VO cam1 shot 130: step 3.10 m (N -0.66, E -3.03)  hdg 254.5 (compass 250.5)  GPS 1.95 m  err 2.577 m  pos err 2.6 m  inliers 183
+   VO cam1 shot 131: step 3.11 m (N +2.13, E -2.28)  hdg 258.2 (compass 251.5)  GPS 1.66 m  err 1.808 m  pos err 4.2 m  inliers 184
+   VO cam1 shot 132: step 1.54 m (N +1.41, E +0.61)  hdg 260.4 (compass 253.2)  GPS 1.59 m  err 0.448 m  pos err 4.6 m  inliers 160
+   VO cam1 shot 133: step 0.80 m (N +0.60, E +0.54)  hdg 258.2 (compass 249.6)  GPS 2.44 m  err 1.756 m  pos err 6.4 m  inliers 226
+   VO cam1 shot 134: step 2.77 m (N +2.10, E +1.81)  hdg 258.8 (compass 247.4)  GPS 3.05 m  err 2.301 m  pos err 7.8 m  inliers 117
+   VO cam1 shot 135: step 3.05 m (N +0.23, E +3.04)  hdg 258.1 (compass 246.3)  GPS 3.47 m  err 1.698 m  pos err 8.4 m  inliers 38
+   VO cam1 shot 136: step 3.36 m (N -1.82, E +2.82)  hdg 265.3 (compass 252.2)  GPS 4.21 m  err 1.183 m  pos err 9.0 m  inliers 76
+   VO cam1 shot 137: step 4.69 m (N -2.43, E +4.01)  hdg 263.8 (compass 250.1)  GPS 4.89 m  err 2.332 m  pos err 8.8 m  inliers 111
+   VO cam1 shot 138: step 4.72 m (N -3.96, E +2.56)  hdg 267.0 (compass 252.9)  GPS 4.67 m  err 1.876 m  pos err 8.1 m  inliers 206
+   VO cam1 shot 139: step 4.38 m (N -4.23, E +1.14)  hdg 267.3 (compass 253.7)  GPS 4.31 m  err 1.963 m  pos err 7.2 m  inliers 173
+   VO cam1: heading anchor LOCKED at shot 140: image heading = psi -118.81 deg (mean of 20 compass samples); compass no longer used
+   VO cam1 shot 140: step 4.29 m (N -4.15, E -1.09)  hdg 267.8 (compass 254.9)  GPS 4.47 m  err 1.536 m  pos err 6.4 m  inliers 227
+   VO cam1 shot 141: step 4.76 m (N -4.17, E -2.28)  hdg 268.4 (compass 255.5)  GPS 5.23 m  err 2.089 m  pos err 5.4 m  inliers 182
+   VO cam1 shot 142: step 6.11 m (N -3.94, E -4.67)  hdg 266.3 (compass 253.1)  GPS 6.14 m  err 1.748 m  pos err 4.3 m  inliers 214
+   VO cam1 shot 143: step 7.18 m (N -3.75, E -6.12)  hdg 267.6 (compass 254.0)  GPS 7.06 m  err 2.334 m  pos err 3.2 m  inliers 140
+   VO cam1 shot 144: step 7.68 m (N -2.23, E -7.35)  hdg 274.2 (compass 259.0)  GPS 7.56 m  err 1.976 m  pos err 2.9 m  inliers 115
+   VO cam1 shot 145: step 8.31 m (N +0.10, E -8.31)  hdg 275.6 (compass 259.6)  GPS 7.12 m  err 1.707 m  pos err 2.1 m  inliers 99
+   VO cam1 shot 146: step 7.35 m (N +0.38, E -7.34)  hdg 275.7 (compass 258.7)  GPS 6.21 m  err 2.377 m  pos err 3.2 m  inliers 144
+   VO: yaw bridge +4.9 deg from the gyro (EKF yaw changed -50.3 deg: EKF yaw reset / lane switch ignored)
+   VO cam1 shot 147: FAILED (only 15 RANSAC inliers); heading kept by compass change +4.9 deg; position moved 7.66 m at the recent mean velocity
+   VO cam1 shot 148: FAILED (only 10 RANSAC inliers); heading kept by compass change +2.6 deg; position moved 7.68 m at the recent mean velocity
+   VO cam1 shot 149: step 7.49 m (N -6.91, E -2.89)  hdg 275.0 (compass 205.5)  GPS 6.01 m  err 2.421 m  pos err 10.8 m  inliers 85
+   VO cam1 shot 150: step 5.84 m (N -4.96, E -3.09)  hdg 272.3 (compass 206.2)  GPS 7.02 m  err 1.373 m  pos err 9.9 m  inliers 88
+   VO cam1 shot 151: step 7.23 m (N -7.21, E +0.49)  hdg 269.9 (compass 204.3)  GPS 8.51 m  err 3.192 m  pos err 7.2 m  inliers 62
+   VO cam1 shot 152: FAILED (only 3 matches); heading kept by compass change -6.5 deg; position moved 6.62 m at the recent mean velocity
+   VO cam1 shot 153: step 6.35 m (N -6.35, E -0.27)  hdg 257.6 (compass 193.9)  GPS 5.03 m  err 1.378 m  pos err 6.6 m  inliers 79
+   VO cam1 shot 154: step 3.41 m (N -3.11, E +1.40)  hdg 274.5 (compass 209.5)  GPS 1.62 m  err 1.801 m  pos err 7.6 m  inliers 81
+   VO cam1 shot 155: step 1.95 m (N +1.56, E +1.17)  hdg 279.2 (compass 213.7)  GPS 2.54 m  err 0.596 m  pos err 8.2 m  inliers 147
+   VO cam1 shot 156: step 5.32 m (N +4.62, E +2.64)  hdg 280.0 (compass 215.9)  GPS 5.82 m  err 0.886 m  pos err 8.8 m  inliers 108
+   VO cam1 shot 157: step 9.82 m (N +9.81, E -0.28)  hdg 269.4 (compass 207.3)  GPS 8.62 m  err 2.515 m  pos err 8.5 m  inliers 65
+   VO cam1 shot 158: step 9.68 m (N +9.53, E -1.72)  hdg 267.0 (compass 205.7)  GPS 9.77 m  err 1.912 m  pos err 9.8 m  inliers 41
+   VO: yaw bridge -1.6 deg from the gyro (EKF yaw changed -30.9 deg: EKF yaw reset / lane switch ignored)
+   VO cam1 shot 159: FAILED (only 5 matches); heading kept by compass change -1.6 deg; position moved 8.00 m at the recent mean velocity
+   VO cam1 shot 160: step 8.38 m (N +8.00, E +2.47)  hdg 249.4 (compass 163.0)  GPS 5.94 m  err 2.475 m  pos err 8.4 m  inliers 40
+   VO cam1 shot 161: step 4.07 m (N +3.88, E +1.22)  hdg 260.2 (compass 175.6)  GPS 4.09 m  err 0.950 m  pos err 8.0 m  inliers 184
+   VO cam1 shot 162: step 2.96 m (N +2.95, E +0.23)  hdg 257.4 (compass 172.2)  GPS 3.03 m  err 0.663 m  pos err 7.7 m  inliers 291
+   VO cam1 shot 163: step 3.18 m (N +2.93, E -1.23)  hdg 256.4 (compass 170.9)  GPS 2.44 m  err 0.806 m  pos err 7.0 m  inliers 401
+   VO cam1 shot 164: step 3.00 m (N +1.43, E -2.64)  hdg 256.2 (compass 171.7)  GPS 2.52 m  err 0.507 m  pos err 7.2 m  inliers 379
+   VO cam1 shot 165: step 1.99 m (N +0.37, E -1.95)  hdg 250.8 (compass 166.4)  GPS 2.88 m  err 0.919 m  pos err 7.1 m  inliers 294
+   VO cam1 shot 166: step 5.78 m (N -0.03, E -5.78)  hdg 255.6 (compass 200.6)  GPS 3.59 m  err 2.237 m  pos err 8.7 m  inliers 150
+   VO cam1 shot 167: step 3.67 m (N -0.83, E -3.57)  hdg 260.1 (compass 204.7)  GPS 3.50 m  err 0.952 m  pos err 9.5 m  inliers 271
+   VO cam1 shot 168: step 3.49 m (N -0.72, E -3.42)  hdg 252.8 (compass 197.5)  GPS 3.17 m  err 0.599 m  pos err 10.1 m  inliers 381
+   VO cam1 shot 169: step 3.12 m (N -1.09, E -2.92)  hdg 251.6 (compass 196.5)  GPS 3.12 m  err 0.905 m  pos err 10.7 m  inliers 423
+   VO cam1 shot 170: step 3.31 m (N -1.60, E -2.90)  hdg 255.9 (compass 201.3)  GPS 2.92 m  err 1.372 m  pos err 11.9 m  inliers 397
+   VO cam1 shot 171: step 2.74 m (N -1.32, E -2.40)  hdg 259.5 (compass 205.8)  GPS 2.71 m  err 0.939 m  pos err 12.5 m  inliers 433
+   VO cam1 shot 172: step 1.34 m (N -0.78, E -1.09)  hdg 268.5 (compass 214.6)  GPS 2.33 m  err 1.232 m  pos err 12.3 m  inliers 315
+   VO cam1 shot 173: step 2.67 m (N -1.01, E -2.47)  hdg 245.0 (compass 191.2)  GPS 2.04 m  err 0.935 m  pos err 13.3 m  inliers 346
+   VO cam1 shot 174: step 2.09 m (N +0.10, E -2.09)  hdg 230.0 (compass 177.0)  GPS 2.14 m  err 0.383 m  pos err 13.6 m  inliers 465
+   VO cam1 shot 175: step 2.97 m (N +1.64, E -2.47)  hdg 252.1 (compass 199.5)  GPS 2.50 m  err 0.712 m  pos err 13.0 m  inliers 296
+   VO cam1 shot 176: step 1.82 m (N +0.73, E -1.67)  hdg 254.5 (compass 200.7)  GPS 2.21 m  err 0.562 m  pos err 12.6 m  inliers 334
+   VO cam1 shot 177: step 2.14 m (N +1.03, E -1.88)  hdg 256.1 (compass 201.9)  GPS 1.90 m  err 0.598 m  pos err 12.1 m  inliers 221
+   VO cam1 shot 178: step 1.39 m (N -0.15, E -1.38)  hdg 257.0 (compass 203.3)  GPS 1.91 m  err 0.743 m  pos err 12.4 m  inliers 156
+   VO cam1 shot 179: step 2.33 m (N +0.56, E -2.26)  hdg 253.1 (compass 199.0)  GPS 2.07 m  err 0.256 m  pos err 12.5 m  inliers 374
+   VO cam1 shot 180: step 2.43 m (N +1.04, E -2.20)  hdg 257.8 (compass 204.3)  GPS 2.20 m  err 0.264 m  pos err 12.3 m  inliers 284
+   VO cam1 shot 181: step 2.28 m (N +0.56, E -2.21)  hdg 252.0 (compass 198.2)  GPS 2.20 m  err 0.130 m  pos err 12.4 m  inliers 297
+   VO cam1 shot 182: step 1.99 m (N +0.80, E -1.83)  hdg 248.6 (compass 194.4)  GPS 2.14 m  err 0.351 m  pos err 12.1 m  inliers 228
+   VO cam1 shot 183: step 2.04 m (N -0.17, E -2.04)  hdg 255.3 (compass 201.3)  GPS 1.99 m  err 0.405 m  pos err 12.5 m  inliers 251
+   VO cam1 shot 184: step 1.79 m (N -1.22, E -1.30)  hdg 249.2 (compass 194.3)  GPS 2.05 m  err 0.965 m  pos err 12.9 m  inliers 229
+   VO cam1 shot 185: step 1.89 m (N -0.92, E -1.65)  hdg 251.3 (compass 196.7)  GPS 1.97 m  err 0.178 m  pos err 13.0 m  inliers 331
+   VO cam1 shot 186: step 1.86 m (N -1.24, E -1.39)  hdg 253.3 (compass 198.1)  GPS 1.90 m  err 0.371 m  pos err 13.2 m  inliers 281
+   VO cam1 shot 187: step 1.93 m (N -1.50, E -1.21)  hdg 255.1 (compass 199.8)  GPS 2.06 m  err 0.465 m  pos err 13.3 m  inliers 231
+   VO cam1 shot 188: step 1.96 m (N -1.62, E -1.11)  hdg 257.6 (compass 200.8)  GPS 2.16 m  err 0.721 m  pos err 13.5 m  inliers 148
+   VO cam1 shot 189: step 2.12 m (N -1.54, E -1.46)  hdg 256.2 (compass 199.5)  GPS 2.18 m  err 0.345 m  pos err 13.7 m  inliers 79
+   VO cam1 shot 190: step 2.41 m (N -1.95, E -1.41)  hdg 254.8 (compass 197.4)  GPS 2.42 m  err 0.638 m  pos err 14.0 m  inliers 73
+   VO cam1 shot 191: step 2.24 m (N -1.77, E -1.37)  hdg 254.8 (compass 196.9)  GPS 2.26 m  err 0.408 m  pos err 14.3 m  inliers 117
+   VO cam1 shot 192: step 1.63 m (N -1.38, E -0.86)  hdg 257.2 (compass 199.3)  GPS 1.93 m  err 0.581 m  pos err 14.3 m  inliers 116
+   VO cam1 shot 193: step 1.80 m (N -1.22, E -1.33)  hdg 259.2 (compass 200.9)  GPS 2.03 m  err 0.241 m  pos err 14.2 m  inliers 154
+   VO cam1 shot 194: step 2.19 m (N -1.66, E -1.43)  hdg 257.0 (compass 198.4)  GPS 2.37 m  err 0.393 m  pos err 14.4 m  inliers 38
+   VO cam1 shot 195: step 1.27 m (N -1.05, E -0.71)  hdg 259.0 (compass 199.8)  GPS 1.36 m  err 0.139 m  pos err 14.2 m  inliers 147
+   VO cam1 shot 196: step 0.59 m (N -0.54, E +0.23)  hdg 259.9 (compass 200.0)  GPS 0.82 m  err 0.236 m  pos err 14.0 m  inliers 238
+   VO cam1 shot 197: step 0.82 m (N -0.22, E +0.79)  hdg 260.7 (compass 199.3)  GPS 1.31 m  err 0.500 m  pos err 13.7 m  inliers 47
+   VO cam1 shot 198: step 1.49 m (N +0.18, E +1.47)  hdg 261.0 (compass 199.3)  GPS 1.42 m  err 0.835 m  pos err 12.9 m  inliers 66
+   VO cam1 shot 199: step 0.77 m (N -0.68, E +0.36)  hdg 262.3 (compass 200.5)  GPS 1.10 m  err 0.383 m  pos err 12.8 m  inliers 334
+   VO cam1 shot 200: step 1.37 m (N -1.11, E +0.81)  hdg 258.7 (compass 197.7)  GPS 1.27 m  err 0.522 m  pos err 12.6 m  inliers 87
+   VO cam1 shot 201: step 1.46 m (N -1.43, E +0.28)  hdg 257.7 (compass 196.9)  GPS 1.58 m  err 0.524 m  pos err 12.7 m  inliers 82
+   VO cam1 shot 202: step 2.04 m (N -1.20, E +1.65)  hdg 258.3 (compass 197.6)  GPS 2.13 m  err 0.243 m  pos err 12.5 m  inliers 89
+   VO cam1 shot 203: step 2.51 m (N -1.29, E +2.15)  hdg 257.5 (compass 196.9)  GPS 2.62 m  err 0.368 m  pos err 12.1 m  inliers 67
+   VO cam1 shot 204: step 2.55 m (N -0.91, E +2.38)  hdg 255.6 (compass 195.6)  GPS 2.71 m  err 0.712 m  pos err 11.4 m  inliers 102
+   VO cam1 shot 205: step 1.95 m (N -1.29, E +1.46)  hdg 245.0 (compass 182.9)  GPS 2.14 m  err 0.250 m  pos err 11.4 m  inliers 44
+   VO cam1 shot 206: step 2.35 m (N -1.79, E +1.53)  hdg 224.7 (compass 163.6)  GPS 1.41 m  err 0.959 m  pos err 12.2 m  inliers 47
+   VO cam1 shot 207: step 1.29 m (N +1.11, E +0.67)  hdg 229.2 (compass 167.7)  GPS 0.98 m  err 1.344 m  pos err 10.9 m  inliers 33
+   VO cam1 shot 208: step 1.87 m (N -0.99, E +1.59)  hdg 232.0 (compass 169.7)  GPS 0.42 m  err 1.490 m  pos err 11.9 m  inliers 113
+   VO cam1 shot 209: step 1.21 m (N -0.51, E -1.09)  hdg 234.1 (compass 171.2)  GPS 0.18 m  err 1.135 m  pos err 12.2 m  inliers 73
+   VO cam1 shot 210: FAILED (only 15 RANSAC inliers); heading kept by compass change -0.7 deg; position moved 0.41 m at the recent mean velocity
+   VO cam1 shot 211: step 3.16 m (N -2.74, E -1.58)  hdg 235.9 (compass 170.2)  GPS 2.79 m  err 1.413 m  pos err 13.3 m  inliers 47
+   VO cam1 shot 212: step 4.12 m (N -2.13, E -3.53)  hdg 234.9 (compass 168.3)  GPS 4.15 m  err 0.125 m  pos err 13.2 m  inliers 110
+   VO cam1 shot 213: step 5.25 m (N -3.27, E -4.11)  hdg 233.8 (compass 164.7)  GPS 5.75 m  err 0.786 m  pos err 13.4 m  inliers 50
+   VO cam1 shot 214: step 6.58 m (N -3.78, E -5.38)  hdg 239.6 (compass 168.7)  GPS 6.87 m  err 0.476 m  pos err 13.7 m  inliers 55
+   VO cam1 shot 215: step 6.85 m (N -4.64, E -5.04)  hdg 241.2 (compass 168.8)  GPS 6.92 m  err 1.454 m  pos err 15.0 m  inliers 20
+   VO cam1 shot 216: step 6.36 m (N -2.23, E -5.95)  hdg 244.6 (compass 171.5)  GPS 5.94 m  err 0.881 m  pos err 14.3 m  inliers 31
+   VO cam1 shot 217: step 5.84 m (N -2.65, E -5.20)  hdg 242.5 (compass 169.4)  GPS 6.62 m  err 0.808 m  pos err 14.3 m  inliers 71
+   VO cam1 shot 218: FAILED (only 15 RANSAC inliers); heading kept by compass change -0.0 deg; position moved 6.29 m at the recent mean velocity
+   VO cam1 shot 219: FAILED (only 0 matches); heading kept by compass change +0.5 deg; position moved 6.24 m at the recent mean velocity
+   VO cam1 shot 220: step 7.69 m (N -3.64, E -6.78)  hdg 236.1 (compass 160.1)  GPS 6.95 m  err 0.809 m  pos err 15.3 m  inliers 29
+   VO cam1 shot 221: step 6.87 m (N -6.20, E -2.96)  hdg 171.5 (compass 93.3)  GPS 5.26 m  err 2.424 m  pos err 17.6 m  inliers 37
+   VO cam1 shot 222: step 3.12 m (N -3.09, E -0.45)  hdg 107.4 (compass 30.8)  GPS 2.97 m  err 1.329 m  pos err 18.7 m  inliers 53
+   VO cam1 shot 223: step 1.25 m (N -1.15, E -0.49)  hdg 120.9 (compass 45.9)  GPS 1.80 m  err 0.687 m  pos err 18.0 m  inliers 143
+   VO cam1 shot 224: step 0.97 m (N -0.97, E +0.11)  hdg 122.0 (compass 44.3)  GPS 1.96 m  err 0.986 m  pos err 17.1 m  inliers 195
+   VO cam1 shot 225: step 1.48 m (N -1.13, E -0.96)  hdg 121.3 (compass 41.4)  GPS 1.74 m  err 0.717 m  pos err 16.4 m  inliers 344
+   VO cam1 shot 226: step 2.17 m (N -1.31, E -1.73)  hdg 124.7 (compass 44.5)  GPS 1.91 m  err 0.445 m  pos err 16.1 m  inliers 282
+   VO cam1 shot 227: step 2.10 m (N -0.74, E -1.96)  hdg 127.1 (compass 46.3)  GPS 1.86 m  err 0.553 m  pos err 15.6 m  inliers 269
+   VO cam1 shot 228: FAILED (only 4 matches); heading kept by compass change -0.9 deg; position moved 1.88 m at the recent mean velocity
+   VO cam1 shot 229: FAILED (only 19 matches); heading kept by compass change +0.9 deg; position moved 1.87 m at the recent mean velocity
+   VO cam1 shot 230: step 3.12 m (N +0.10, E +3.11)  hdg 123.4 (compass 42.2)  GPS 2.00 m  err 1.775 m  pos err 14.8 m  inliers 73
+   VO cam1 shot 231: step 2.36 m (N -0.96, E +2.16)  hdg 122.9 (compass 41.7)  GPS 1.71 m  err 0.945 m  pos err 15.8 m  inliers 294
+   VO cam1 shot 232: step 2.21 m (N +2.01, E +0.92)  hdg 125.8 (compass 44.6)  GPS 1.53 m  err 1.818 m  pos err 14.0 m  inliers 195
+   VO cam1 shot 233: step 1.78 m (N -0.86, E +1.56)  hdg 125.6 (compass 43.5)  GPS 0.21 m  err 1.606 m  pos err 15.3 m  inliers 299
+   VO cam1 shot 234: step 2.17 m (N -0.38, E -2.13)  hdg 125.5 (compass 44.8)  GPS 0.77 m  err 1.415 m  pos err 15.0 m  inliers 90
+   VO cam1 shot 235: step 1.37 m (N +0.44, E +1.30)  hdg 128.6 (compass 46.5)  GPS 1.35 m  err 2.643 m  pos err 14.9 m  inliers 82
+   VO cam1 shot 236: step 4.33 m (N -3.97, E -1.72)  hdg 130.6 (compass 46.3)  GPS 1.61 m  err 3.967 m  pos err 18.2 m  inliers 70
+   VO cam1 shot 237: step 3.53 m (N +0.18, E -3.52)  hdg 131.1 (compass 47.2)  GPS 1.94 m  err 2.150 m  pos err 18.2 m  inliers 48
+   VO cam1 shot 238: step 2.17 m (N +2.17, E -0.19)  hdg 131.8 (compass 49.3)  GPS 1.76 m  err 2.248 m  pos err 17.4 m  inliers 27
+   VO cam1 shot 239: step 4.03 m (N -2.98, E -2.70)  hdg 129.3 (compass 47.2)  GPS 1.08 m  err 3.739 m  pos err 19.7 m  inliers 74
+   VO cam1 shot 240: step 6.38 m (N +6.38, E -0.04)  hdg 131.5 (compass 48.1)  GPS 0.86 m  err 6.097 m  pos err 13.8 m  inliers 59
+   VO cam1 shot 241: step 5.24 m (N -3.61, E +3.80)  hdg 133.2 (compass 49.2)  GPS 0.33 m  err 5.298 m  pos err 18.8 m  inliers 125
+   VO cam1 shot 242: step 4.11 m (N +2.89, E -2.92)  hdg 132.3 (compass 48.9)  GPS 1.76 m  err 3.152 m  pos err 16.4 m  inliers 125
+   VO cam1 shot 243: step 1.73 m (N +1.73, E +0.11)  hdg 136.4 (compass 52.4)  GPS 1.56 m  err 1.525 m  pos err 16.3 m  inliers 171
+   VO cam1 shot 244: step 7.02 m (N +1.51, E -6.86)  hdg 133.4 (compass 50.7)  GPS 2.64 m  err 4.420 m  pos err 13.4 m  inliers 56
+   VO cam1 shot 245: step 4.90 m (N -4.17, E -2.57)  hdg 134.3 (compass 51.8)  GPS 3.87 m  err 3.618 m  pos err 17.0 m  inliers 29
+   VO cam1 shot 246: step 2.82 m (N -2.03, E -1.96)  hdg 133.8 (compass 51.5)  GPS 2.59 m  err 0.654 m  pos err 17.7 m  inliers 164
+   VO cam1 shot 247: step 6.10 m (N -3.54, E +4.97)  hdg 122.6 (compass 38.3)  GPS 2.06 m  err 5.725 m  pos err 21.4 m  inliers 20
+   VO cam1 shot 248: step 3.09 m (N -1.66, E +2.60)  hdg 75.5 (compass 352.9)  GPS 0.88 m  err 2.222 m  pos err 23.4 m  inliers 136
+   VO cam1 shot 249: step 1.93 m (N +1.00, E +1.65)  hdg 86.1 (compass 3.3)  GPS 2.81 m  err 1.170 m  pos err 22.5 m  inliers 41
+   VO cam1 shot 250: step 8.79 m (N +2.78, E +8.34)  hdg 75.8 (compass 348.5)  GPS 4.87 m  err 3.919 m  pos err 23.6 m  inliers 34
+   VO cam1 shot 251: step 7.16 m (N +7.07, E +1.09)  hdg 20.3 (compass 292.8)  GPS 6.65 m  err 4.771 m  pos err 19.0 m  inliers 44
+   VO cam1 shot 252: step 7.35 m (N +3.78, E +6.30)  hdg 50.8 (compass 318.1)  GPS 7.57 m  err 2.533 m  pos err 21.6 m  inliers 29
+   VO cam1 shot 253: FAILED (only 8 matches); heading kept by compass change -7.2 deg; position moved 6.93 m at the recent mean velocity
+   VO cam1 shot 254: FAILED (only 6 RANSAC inliers); heading kept by compass change +8.4 deg; position moved 6.96 m at the recent mean velocity
+   VO cam1 shot 255: FAILED (only 10 matches); heading kept by compass change +7.2 deg; position moved 6.92 m at the recent mean velocity
+   VO cam1 shot 256: FAILED (only 11 matches); heading kept by compass change +22.8 deg
+   VO cam1 shot 257: FAILED (only 13 RANSAC inliers); heading kept by compass change -5.0 deg
+   VO cam1 shot 258: FAILED (only 17 RANSAC inliers); heading kept by compass change +2.2 deg
+   VO cam1 shot 259: FAILED (only 3 matches); heading kept by compass change -4.7 deg
+   VO cam1 shot 260: step 8.78 m (N +2.52, E +8.41)  hdg 67.1 (compass 335.1)  GPS 9.72 m  err 1.330 m  pos err 43.9 m  inliers 25
+   VO cam1 shot 261: step 10.24 m (N +3.74, E +9.53)  hdg 61.2 (compass 328.5)  GPS 10.23 m  err 0.415 m  pos err 44.2 m  inliers 34
+   VO cam1 shot 262: FAILED (only 16 matches); heading kept by compass change -9.1 deg; position moved 8.75 m at the recent mean velocity
+   VO cam1 shot 263: FAILED (only 14 matches); heading kept by compass change -0.4 deg; position moved 8.73 m at the recent mean velocity
+   VO cam1 shot 264: step 7.39 m (N +3.45, E +6.54)  hdg 68.0 (compass 333.1)  GPS 10.27 m  err 3.722 m  pos err 53.0 m  inliers 21
+   VO cam1 shot 265: FAILED (only 7 matches); heading kept by compass change +1.8 deg; position moved 8.76 m at the recent mean velocity
+   VO cam1 shot 266: FAILED (only 3 RANSAC inliers); heading kept by compass change +3.7 deg; position moved 8.79 m at the recent mean velocity
+   VO cam1 shot 267: FAILED (only 5 RANSAC inliers); heading kept by compass change +45.8 deg; position moved 8.76 m at the recent mean velocity
+   VO: yaw bridge +50.3 deg from the gyro (EKF yaw changed +137.7 deg: EKF yaw reset / lane switch ignored)
+   VO cam1 shot 268: FAILED (only 12 RANSAC inliers); heading kept by compass change +50.3 deg
+   VO cam1 shot 269: step 7.26 m (N -1.73, E +7.06)  hdg 163.3 (compass 159.7)  GPS 5.32 m  err 1.950 m  pos err 68.6 m  inliers 42
+   VO cam1 shot 270: FAILED (only 13 RANSAC inliers); heading kept by compass change -11.4 deg; position moved 7.92 m at the recent mean velocity
+   VO cam1 shot 271: step 4.02 m (N -3.32, E +2.27)  hdg 165.2 (compass 163.9)  GPS 5.09 m  err 1.123 m  pos err 62.4 m  inliers 35
+   VO cam1 shot 272: FAILED (only 7 matches); heading kept by compass change -3.2 deg; position moved 5.31 m at the recent mean velocity
+   VO cam1 shot 273: FAILED (only 11 matches); heading kept by compass change +20.5 deg; position moved 5.31 m at the recent mean velocity
+   VO cam1 shot 274: step 3.09 m (N -3.04, E +0.55)  hdg 179.5 (compass 170.9)  GPS 3.88 m  err 0.830 m  pos err 52.8 m  inliers 49
+   VO cam1 shot 275: step 3.61 m (N -3.54, E +0.69)  hdg 160.4 (compass 150.0)  GPS 3.50 m  err 0.118 m  pos err 52.9 m  inliers 23
+   VO cam1 shot 276: step 2.34 m (N -2.27, E +0.55)  hdg 180.5 (compass 170.4)  GPS 2.70 m  err 0.386 m  pos err 52.5 m  inliers 58
+   VO cam1 shot 277: step 1.96 m (N -1.93, E -0.30)  hdg 180.4 (compass 166.5)  GPS 2.35 m  err 0.490 m  pos err 52.2 m  inliers 57
+   VO cam1 shot 278: step 2.41 m (N -2.41, E +0.04)  hdg 154.3 (compass 141.2)  GPS 1.83 m  err 0.598 m  pos err 52.7 m  inliers 20
+   VO cam1 shot 279: step 0.70 m (N -0.69, E +0.12)  hdg 152.7 (compass 138.9)  GPS 0.93 m  err 0.275 m  pos err 52.6 m  inliers 120
+   VO cam1 shot 280: step 0.95 m (N -0.76, E +0.56)  hdg 137.1 (compass 121.1)  GPS 0.91 m  err 0.112 m  pos err 52.6 m  inliers 125
+   VO cam1 shot 281: step 0.76 m (N -0.08, E +0.76)  hdg 81.9 (compass 67.3)  GPS 0.14 m  err 0.643 m  pos err 52.4 m  inliers 71
+   VO cam1 shot 282: step 0.75 m (N +0.64, E -0.39)  hdg 93.0 (compass 78.9)  GPS 0.77 m  err 0.178 m  pos err 52.5 m  inliers 404
+   VO cam1 shot 283: step 1.25 m (N +1.13, E -0.55)  hdg 93.4 (compass 78.6)  GPS 1.22 m  err 0.190 m  pos err 52.3 m  inliers 253
+   VO cam1 shot 284: step 1.48 m (N +1.06, E -1.03)  hdg 93.6 (compass 79.0)  GPS 1.71 m  err 0.258 m  pos err 52.3 m  inliers 156
+   VO cam1 shot 285: step 1.79 m (N +1.19, E -1.33)  hdg 100.5 (compass 85.7)  GPS 1.87 m  err 0.245 m  pos err 52.2 m  inliers 141
+   VO cam1 shot 286: step 1.95 m (N +0.97, E -1.69)  hdg 123.3 (compass 110.1)  GPS 1.87 m  err 0.091 m  pos err 52.1 m  inliers 22
+   VO cam1 shot 287: step 1.22 m (N +0.49, E -1.12)  hdg 107.2 (compass 90.7)  GPS 1.48 m  err 0.255 m  pos err 52.1 m  inliers 128
+   VO cam1 shot 288: step 1.22 m (N +0.54, E -1.10)  hdg 75.3 (compass 59.9)  GPS 1.54 m  err 0.357 m  pos err 52.0 m  inliers 24
+   VO cam1 shot 289: FAILED (only 12 matches); heading kept by compass change +8.5 deg
+   VO cam1 shot 290: step 1.99 m (N +0.59, E -1.90)  hdg 79.5 (compass 65.0)  GPS 2.15 m  err 0.177 m  pos err 51.8 m  inliers 22
+   VO cam1 shot 291: step 1.33 m (N +0.56, E -1.20)  hdg 83.3 (compass 69.2)  GPS 1.64 m  err 0.451 m  pos err 51.5 m  inliers 27
+   VO cam1 shot 292: FAILED (only 8 matches); heading kept by compass change +14.9 deg
+   VO cam1 shot 293: FAILED (only 3 matches); heading kept by compass change -9.1 deg
+   VO cam1 shot 294: FAILED (only 2 matches); heading kept by compass change -24.5 deg
+   VO cam1 shot 295: FAILED (only 13 RANSAC inliers); heading kept by compass change +13.5 deg
+   VO cam1 shot 296: FAILED (only 12 matches); heading kept by compass change +1.0 deg
+   VO cam1 shot 297: FAILED (only 14 matches); heading kept by compass change -12.3 deg
+   VO cam1 shot 298: step 0.04 m (N +0.01, E -0.03)  hdg 69.2 (compass 51.6)  GPS 0.07 m  err 0.085 m  pos err 51.5 m  inliers 48
+   VO cam1 shot 299: step 0.01 m (N +0.00, E -0.01)  hdg 70.8 (compass 52.6)  GPS 0.04 m  err 0.034 m  pos err 51.5 m  inliers 65
+   VO cam1 shot 300: FAILED (only 11 matches); heading kept by compass change +64.5 deg
+VO cam1: 251 steps OK, 48 failed, 0 skipped (VO busy); step error vs GPS median 0.38 m; path VO 504.1 m vs GPS 475.1 m; final position error vs GPS 51.12 m; origin reset at take-off shot 105; 20 failed steps filled with the mean velocity (129.8 m); 33 failed steps bridged by the compass change (total +177.5 deg); heading anchor LOCKED (20/20 samples)
+Mission Planner: 307 VO packets sent, 0 errors

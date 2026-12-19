@@ -1,0 +1,26 @@
+   FC: VO OK -> GPS2 3D fix
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.0 s v 0.0 m/s
+ground nav, GPS2 fix False 3
+   FC: GPS_INPUT #9 fix 3 hacc 1.0 m age 0.0 s v 0.0 m/s
+   FC: VO ready, navigation waits for the heading anchor lock (on GPS 1 until then)
+before lock nav False
+   FC: NAVIGATING ON VO (GPS_PRIMARY 1): 6 good VO steps after take-off, heading anchor locked
+after lock nav, confirmed True {}
+   FC: GPS_INPUT #18 fix 3 hacc 7.0 m age 2.4 s v 0.0 m/s  [NAV ON VO]
+5.4s after last valid image step nav, fix True 3
+   FC: VO LOST: no new position for 3.0 s -> GPS2 no fix
+   FC: back to GPS 1 (GPS_PRIMARY 0): no VO for 3.0 s
+   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow taking the VO again)
+WARNING: FC: no confirmation for GPS_AUTO_SWITCH = 0
+   FC: GPS_INPUT #29 fix 0 hacc 7.0 m age 13.0 s v 0.0 m/s
+WARNING: FC: no confirmation for GPS_PRIMARY = 0
+no ACK fallback nav, dropped, pending, confirmed False True {} {}
+   FC: VO OK -> GPS2 3D fix
+   FC: GPS_INPUT #34 fix 3 hacc 1.0 m age 0.0 s v 0.0 m/s
+after recovery nav, fix False 3
+   FC: VO OK -> GPS2 3D fix
+   FC: GPS_INPUT #1 fix 3 hacc 1.0 m age 0.7 s v 17.0 m/s
+history True step 14 sent 17.0
+   FC: VO step velocity 16.0 m/s is 16.0 m/s from the Pixhawk's 0.0 m/s (limit 3.0, max 15) -> sent 3.0 m/s, speed accuracy + 13.0 m/s
+history False step 16 sent 3.0
+history False step 15 sent 15

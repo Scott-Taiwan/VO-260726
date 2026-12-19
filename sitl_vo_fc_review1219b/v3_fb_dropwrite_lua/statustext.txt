@@ -1,0 +1,47 @@
+    1.1 [ground] Barometer 1 calibration complete
+    1.1 [ground] Barometer 2 calibration complete
+    2.1 [ground] ArduPilot Ready
+    2.1 [ground] VOFS: vo_failsafe.lua running
+    2.1 [ground] GPS 2: specified as MAV
+    2.5 [ground] RC7: SaveWaypoint LOW
+    6.9 [ground] GPS 2: detected MAV
+    7.3 [ground] EKF3 IMU0 tilt alignment complete
+    7.3 [ground] EKF3 IMU1 tilt alignment complete
+    7.5 [ground] EKF3 IMU0 MAG0 initial yaw alignment complete
+    7.5 [ground] EKF3 IMU1 MAG0 initial yaw alignment complete
+   14.7 [ground] GPS 1: probing for u-blox at 230400 baud
+   14.7 [ground] GPS 1: detected u-blox
+   21.7 [ground] Arm: AHRS: waiting for home
+   22.4 [ground] PreArm: AHRS: waiting for home
+   24.7 [ground] Arm: AHRS: waiting for home
+   27.8 [ground] Arm: AHRS: waiting for home
+   30.2 [ground] EKF3 IMU0 origin set
+   30.2 [ground] Field Elevation Set: 5m
+   30.5 [ground] EKF3 IMU1 origin set
+   30.8 [ground] Arm: Need Position Estimate
+   33.8 [ground] Arm: Need Position Estimate
+   36.9 [ground] Arm: Need Position Estimate
+   40.1 [ground] Arm: Need Position Estimate
+   43.0 [ground] Arm: Need Position Estimate
+   46.1 [ground] Arm: Need Position Estimate
+   49.1 [ground] Arm: Need Position Estimate
+   52.1 [ground] Arm: Need Position Estimate
+   55.1 [ground] Arm: Need Position Estimate
+   58.1 [ground] Arm: Need Position Estimate
+   61.2 [ground] Arm: Need Position Estimate
+   63.8 [ground] EKF3 IMU0 is using GPS
+   64.1 [ground] EKF3 IMU1 is using GPS
+   64.2 [ground] Arming motors
+   71.6 [climb] EKF3 IMU0 MAG0 in-flight yaw alignment complete
+   71.6 [climb] EKF3 IMU1 MAG0 in-flight yaw alignment complete
+  314.6 [fallback] VOFS: GPS2 no fix -> GPS_PRIMARY 0 (GPS1 10 sats)
+  347.3 [lost] EKF3 lane switch 1
+  347.3 [lost] EKF3 primary changed:1
+  347.4 [lost] EKF variance: position lost
+  347.4 [lost] EKF Failsafe: changed to Land Mode
+  355.6 [lost] EKF3 IMU1 stopped aiding
+  355.6 [lost] EKF3 IMU0 stopped aiding
+  363.3 [lost] SmartRTL deactivated: bad position
+  404.2 [lost] SIM Hit ground at 0.499057 m/s
+  406.4 [lost] Disarming motors
+  406.4 [lost] EKF3 primary changed:0
