@@ -31,11 +31,22 @@ MISSION PLANNER DISPLAY (unchanged from the _MP program)
     gps2  VO is a STANDBY GPS. The Pixhawk's own GPS selection (GPS_AUTO_SWITCH, normally 1 = use best) keeps the
           real GPS (more satellites: VO reports --fc-sats, default 6) and switches to the VO only when the real GPS
           loses its fix. Nothing on the Pixhawk is changed.
-    nav   VO is THE GPS once in the air: after the take-off origin reset and --fc-nav-after good VO steps the
-          program sets GPS_AUTO_SWITCH = 0 and GPS_PRIMARY = 1 on the Pixhawk (navigation on the VO). When VO is
-          lost (--fc-timeout-s) it sets GPS_PRIMARY = 0 again (back to the real GPS, if there is one), and takes the
-          VO again after --fc-nav-after new good steps. At the end both parameters get their old values back.
+    nav   VO is THE GPS once in the air: after the take-off origin reset (Pixhawk height >= 2 m; NOT on the ground:
+          20261219 it switched on the ground because the first photo counted as take-off) and --fc-nav-after good
+          VO steps the
+          program sets GPS_AUTO_SWITCH = 0 and GPS_PRIMARY = 1 on the Pixhawk (navigation on the VO) -- and only
+          once the image-heading anchor is LOCKED (--anchor-frames horizontal steps >= --anchor-min-alt), so its
+          compass samples come from an EKF still on GPS 1 (--fc-nav-before-anchor: old behaviour). When VO is
+          lost (--fc-timeout-s) it sets GPS_PRIMARY = 0 again (back to the real GPS, if there is one) and STAYS on
+          GPS 1 for the rest of the run (20261219: retaking the VO during the pilot's recovery made the EKF jump
+          63 m); --fc-renav: take the VO again after --fc-nav-after new good steps (old behaviour). At the end both parameters get their old values back.
           Check after the flight that GPS_PRIMARY / GPS_AUTO_SWITCH are back (Mission Planner, Full Parameter List).
+
+    20261219 fixes (flight_analysis_20261219/): (1) nav never switches on on the ground (see nav above); (2) the VO
+    ORIGIN (first photo, take-off) is the real GPS 1 (GPS_RAW_INT, fresh 3D fix), not GLOBAL_POSITION_INT = the EKF,
+    which is the VO itself once nav is on (it was 9.8 m off); (3) the failed-step yaw bridge integrates the gyro
+    (ATTITUDE body rates) instead of differencing the EKF yaw: an EKF emergency yaw reset (-47 deg) and lane
+    switches (-31 / +34 deg) had gone into the VO heading as turns the drone never made. Class Gps1Gyro.
 
     SITL (sitl_vo_fc_20261213/): 13A route flown on the VO alone (GPS 1 off) at 1.5 m/s with the recorded 13A
     VO error: EKF - true RMS 1.3 m, max 2.6 m; VO lost -> GPS 1 in 2.5 s; VO and GPS lost -> LAND in 9.7 s.
@@ -60,6 +71,9 @@ Extra options (all other options: see vo_cap.py; `--help` lists them too):
   --fc-sats N         satellites reported (default 6 in both modes: fewer than a real GPS, so that before the
                       nav switch GPS_AUTO_SWITCH 1 never picks the VO, e.g. on the ground)
   --fc-nav-after N    nav: good VO steps after take-off before switching (default 5)
+  --fc-renav          nav: after a VO loss take the VO again (default: GPS 1 for the rest of the run)
+  --fc-nav-before-anchor  nav: do not wait for the heading anchor lock (old behaviour; the anchor then samples an
+                      EKF yaw that the VO velocity already pulls)
   --fc-vel MODE       velocity in GPS_INPUT: vo (default, see above) | ekf (the Pixhawk's own: drifts, SITL test
                       only) | none (not sent: then set EK3_SRC1_VELXY 0, or the EKF fuses a zero velocity)
   --fc-sacc M         speed accuracy reported with --fc-vel vo (default 1.0 m/s; VO steps zig-zag ~0.5 m)
@@ -182,7 +196,7 @@ class FcGpsSender(threading.Thread):
 
     def __init__(self, conn, mode, rate_hz=5.0, lag_s=0.2, timeout_s=2.5, hacc0=1.0, hacc_per_m=0.02,
                  hacc_fill=2.0, sats=None, nav_after=5, nav_min_alt=2.0, params0=None, log_path=None, vel='vo',
-                 sacc=1.0):
+                 sacc=1.0, renav=False, wait_anchor=True):
         super().__init__(name='fc-gps', daemon=True)
         from pymavlink.dialects.v20 import ardupilotmega as mav2
         self.conn = lock_writes(conn)
@@ -193,6 +207,12 @@ class FcGpsSender(threading.Thread):
         self.hacc0, self.hacc_per_m, self.hacc_fill = hacc0, hacc_per_m, hacc_fill
         self.sats = sats if sats is not None else 6   # < real GPS: AUTO_SWITCH 1 keeps GPS 1 until the nav switch
         self.nav_after, self.nav_min_alt = nav_after, nav_min_alt
+        # 20261219: after a VO loss the program took the VO again by itself (714 s, the pilot was bringing the drone
+        # back: EKF jumped 63 m). Now, once navigation has gone back to GPS 1, it stays there (renav: old behaviour).
+        self.renav, self.nav_dropped = renav, False
+        # 20261219: nav started before the heading anchor was locked, so the anchor's compass samples were EKF yaws
+        # already pulled by the VO velocity. Now nav waits for the anchor (taken while the EKF is on GPS 1).
+        self.wait_anchor, self.anchor_ok, self.said_wait = wait_anchor, False, False
         self.vel, self.sacc = vel, sacc
         self.v_step = None                           # (vn, ve, t_mid): last VO step velocity and its time
         self.fc_hist = collections.deque()           # (receive time, lat, lon, vn, ve) from GLOBAL_POSITION_INT
@@ -204,6 +224,7 @@ class FcGpsSender(threading.Thread):
         self.p = None                                # (lat, lon, alt_msl, t_shot)
         self.v = (0.0, 0.0)                          # smoothed VO velocity north, east (m/s)
         self.path_m, self.n_fill_row, self.n_good, self.in_air = 0.0, 0, 0, False
+        self.took_off = False                        # the take-off origin reset has happened (not the first photo)
         # flight-controller state
         self.nav_on, self.lost = False, True
         self.pending = {}                            # param -> [value, t_last_sent, tries]
@@ -219,7 +240,11 @@ class FcGpsSender(threading.Thread):
                                'comp_n_m', 'comp_e_m'])
 
     # ---- from the VO thread
-    def update(self, lat, lon, alt_msl, t_shot, rel_alt=None, good=True, filled=False, reset=False):
+    def update(self, lat, lon, alt_msl, t_shot, rel_alt=None, good=True, filled=False, reset=False, takeoff=False,
+               anchor_locked=None):
+        """reset: new VO origin (first photo or take-off); takeoff: it is the take-off origin reset.
+        20261219 bug: the first photo (on the ground) used to set in_air, so nav switched on BEFORE take-off after
+        5 still steps. Now nav needs the take-off reset AND the Pixhawk height >= nav_min_alt at that photo."""
         with self.cond:
             if self.p is not None and not reset:
                 dn = math.radians(lat - self.p[0]) * EARTH_R
@@ -232,11 +257,14 @@ class FcGpsSender(threading.Thread):
                 else:
                     self.v_step = None
                 self.path_m += math.hypot(dn, de)
-            if reset:                                # take-off: new origin, accuracy starts again
+            if reset:                                # new origin, accuracy starts again
                 self.v, self.path_m, self.n_good, self.v_step = (0.0, 0.0), 0.0, 0, None
-                self.in_air = True
-            if rel_alt is not None and rel_alt >= self.nav_min_alt:
-                self.in_air = True
+            if takeoff:
+                self.took_off = True
+            if anchor_locked is not None:
+                self.anchor_ok = bool(anchor_locked)
+            if rel_alt is not None:                  # not latched: below nav_min_alt (ground, landing) -> no NEW nav
+                self.in_air = self.took_off and rel_alt >= self.nav_min_alt
             self.n_fill_row = self.n_fill_row + 1 if filled else 0
             self.n_good = self.n_good + 1 if good else (self.n_good if filled else 0)
             if alt_msl is None and self.p is not None:
@@ -293,6 +321,10 @@ class FcGpsSender(threading.Thread):
             self._set_param('GPS_PRIMARY', 0)
         print(f"   FC: {'NAVIGATING ON VO (GPS_PRIMARY 1)' if on else 'back to GPS 1 (GPS_PRIMARY 0)'}: {why}",
               flush=True)
+        if not on and not self.renav:
+            self.nav_dropped = True
+            print("   FC: VO navigation stays OFF for the rest of this run (GPS 1 only; --fc-renav to allow "
+                  "taking the VO again)", flush=True)
 
     def run(self):
         t_next = time.monotonic()
@@ -348,8 +380,15 @@ class FcGpsSender(threading.Thread):
         if self.mode == 'nav':
             if lost and self.nav_on:
                 self._nav(False, f"no VO for {age:.1f} s")
-            elif not lost and not self.nav_on and in_air and ngood >= self.nav_after:
-                self._nav(True, f"{ngood} good VO steps after take-off")
+            elif not lost and not self.nav_on and not self.nav_dropped and in_air and ngood >= self.nav_after:
+                if self.wait_anchor and not self.anchor_ok:
+                    if not self.said_wait:
+                        self.said_wait = True
+                        print("   FC: VO ready, navigation waits for the heading anchor lock (on GPS 1 until then)",
+                              flush=True)
+                else:
+                    self._nav(True, f"{ngood} good VO steps after take-off"
+                              + (", heading anchor locked" if self.wait_anchor else ""))
         # move the photo-time VO position on to (now - lag) by the Pixhawk's own displacement since the photo
         t_to = now - self.lag_s
         a, b = self._at(hist, t_shot), self._at(hist, t_to)
@@ -426,6 +465,125 @@ class FcGpsSender(threading.Thread):
             pass
 
 
+# ----------------------------------------------------------------------------------------------- 20261219 fixes
+class Gps1Gyro:
+    """Pixhawk data the VO needs INDEPENDENT of the EKF, kept by a MAVLink message hook:
+      * GPS_RAW_INT = the real GPS 1 (ArduPilot always sends instance 0 there; 20261219: 22-26 satellites all
+        through the nav periods, while the EKF position followed the VO). Used as the VO ORIGIN, because
+        GLOBAL_POSITION_INT is the EKF and is the VO itself once nav is on (20261219: origin 9.8 m off).
+      * ATTITUDE body rates -> heading change by gyro integration, for the failed-step yaw bridge. The EKF yaw
+        jumps on an emergency yaw reset / lane switch (20261219: -47, -31, +34 deg, the drone did not turn) and the
+        old bridge (EKF yaw difference) put those jumps into the VO heading."""
+
+    GYRO_KEEP_S, MAX_GAP_S, EDGE_S = 15.0, 0.5, 0.15
+    GPS1_MAX_AGE_S = 1.5
+
+    def __init__(self, conn):
+        self.lock = threading.Lock()
+        self.gps1 = None                             # (receive time, lat, lon, fix_type, satellites)
+        self.gyro = collections.deque()              # (pixhawk s, roll rad, pitch rad, p, q, r rad/s)
+        self.conn = conn
+        conn.message_hooks.append(self._hook)
+
+    def _hook(self, _conn, msg):
+        t = msg.get_type()
+        if t == 'GPS_RAW_INT':
+            if msg.fix_type >= 3 and not (msg.lat == 0 and msg.lon == 0):
+                with self.lock:
+                    self.gps1 = (time.time(), msg.lat / 1e7, msg.lon / 1e7, msg.fix_type, msg.satellites_visible)
+        elif t == 'ATTITUDE':
+            tb = msg.time_boot_ms / 1000.0
+            with self.lock:
+                g = self.gyro
+                if g and tb < g[-1][0] - 1.0:          # Pixhawk rebooted
+                    g.clear()
+                if not g or tb > g[-1][0]:
+                    g.append((tb, msg.roll, msg.pitch, msg.rollspeed, msg.pitchspeed, msg.yawspeed))
+                while g and g[0][0] < tb - self.GYRO_KEEP_S:
+                    g.popleft()
+
+    def gps1_now(self):
+        """(lat, lon) of a fresh 3D fix of the real GPS 1, else None."""
+        with self.lock:
+            g = self.gps1
+        if g is None or time.time() - g[0] > self.GPS1_MAX_AGE_S:
+            return None
+        return g[1], g[2]
+
+    def yaw_change(self, t0, t1):
+        """Heading change (deg, clockwise) from Pixhawk time t0 to t1 (s) by integrating the Euler yaw rate
+        psi_dot = (q sin(roll) + r cos(roll)) / cos(pitch). None if the gyro history does not cover [t0, t1]."""
+        if t0 is None or t1 is None or t1 <= t0:
+            return None
+        with self.lock:
+            s = [x for x in self.gyro if t0 - self.EDGE_S <= x[0] <= t1 + self.EDGE_S]
+        if len(s) < 2 or s[0][0] > t0 + self.EDGE_S or s[-1][0] < t1 - self.EDGE_S:
+            return None
+        rate = lambda x: (x[4] * math.sin(x[1]) + x[5] * math.cos(x[1])) / max(0.2, math.cos(x[2]))
+        tot = 0.0
+        for a, b in zip(s, s[1:]):
+            if b[0] - a[0] > self.MAX_GAP_S:
+                return None
+            lo, hi = max(a[0], t0), min(b[0], t1)
+            if hi > lo:
+                tot += 0.5 * (rate(a) + rate(b)) * (hi - lo)
+        return math.degrees(tot)
+
+
+EKF_BRIDGE_MAX_DPS = 20.0          # no gyro data: an EKF yaw change is used only up to this rate (a reset is faster)
+
+
+def bridge_yaw_gyro(core, gg, out, att):
+    """Replacement of ImageHeadingVO._bridge_yaw (same conditions): the heading change of a failed step from the
+    GYRO (Gps1Gyro.yaw_change), not from the EKF yaw difference."""
+    if (not core.fail_yaw_bridge or out.get('ok') or out.get('reason') == 'first frame' or not core.anc_s
+            or att is None or core._prev_att is None):
+        return
+    t1, t0 = att.get('time_boot_ms'), core._prev_att.get('time_boot_ms')
+    t1, t0 = (None if t1 is None else t1 / 1000.0), (None if t0 is None else t0 / 1000.0)
+    d = gg.yaw_change(t0, t1)
+    d_ekf = wrap180(att['yaw'] - core._prev_att['yaw'])
+    if d is None:
+        dt = (t1 - t0) if (t0 is not None and t1 is not None and t1 > t0) else max(core._dt, 1e-3)
+        if abs(d_ekf) > EKF_BRIDGE_MAX_DPS * max(dt, 0.5):
+            print(f"   VO: failed step NOT yaw-bridged: no gyro data and the EKF yaw jumped {d_ekf:+.1f} deg "
+                  f"in {dt:.1f} s (EKF yaw reset / lane switch?)", flush=True)
+            return
+        d = d_ekf
+    elif abs(d - d_ekf) > 10.0:
+        print(f"   VO: yaw bridge {d:+.1f} deg from the gyro (EKF yaw changed {d_ekf:+.1f} deg: EKF yaw reset / "
+              f"lane switch ignored)", flush=True)
+    core.psi += d
+    core.yaw_bridged_deg += d
+    core.n_yaw_bridged += 1
+    out['yaw_bridge_deg'] = d
+
+
+def wrap180(a):
+    return ((a + 180.0) % 360.0) - 180.0
+
+
+class Gps1Origin(dict):
+    """LiveVO.start_pos (sid -> (lat, lon, alt_msl, rel_alt) of the VO origin). Every time LiveVO sets an origin
+    (first photo, take-off) the lat/lon are replaced by the real GPS 1, if it has a fresh 3D fix; the heights stay
+    (barometer). Without GPS 1 the EKF position stays, as before."""
+
+    def __init__(self, gg):
+        super().__init__()
+        self.gg = gg
+
+    def __setitem__(self, sid, pos):
+        g = self.gg.gps1_now() if pos is not None else None
+        if g is None:
+            print(f"   VO cam{sid}: origin = EKF position (no fresh GPS 1 3D fix)", flush=True)
+        else:
+            d = P.ne_from_latlon(pos, g)
+            print(f"   VO cam{sid}: origin = real GPS 1 position (EKF position differs by "
+                  f"{math.hypot(d[0], d[1]):.1f} m: N {d[0]:+.1f}, E {d[1]:+.1f})", flush=True)
+            pos = (g[0], g[1]) + tuple(pos[2:])
+        super().__setitem__(sid, pos)
+
+
 def fc_check(conn, mode):
     """Read the GPS set-up of the Pixhawk (before GpsReader starts) and say what --vo-to-fc will do."""
     names = ['GPS2_TYPE', 'GPS_AUTO_SWITCH', 'GPS_PRIMARY', 'EK3_SRC1_POSXY', 'EK3_SRC1_VELXY']
@@ -465,6 +623,8 @@ def parse():
     ap.add_argument('--fc-hacc-fill', type=float, default=2.0)
     ap.add_argument('--fc-sats', type=int, default=None)
     ap.add_argument('--fc-nav-after', type=int, default=5)
+    ap.add_argument('--fc-renav', action='store_true')
+    ap.add_argument('--fc-nav-before-anchor', action='store_true')
     ap.add_argument('--fc-vel', choices=['ekf', 'vo', 'none'], default='vo')
     ap.add_argument('--fc-sacc', type=float, default=1.0)
     a, rest = ap.parse_known_args()
@@ -519,7 +679,7 @@ def main():
     elif a.mp_test > 0:
         return ground_test(a, rest)
     sys.argv[1:] = rest                                # what is left belongs to vo_cap.py
-    state = {'tx': None, 'fc': None, 'conn': None, 'params0': {}}
+    state = {'tx': None, 'fc': None, 'conn': None, 'params0': {}, 'gg': None}
     connect0, LiveVO0 = P.connect_pixhawk, P.LiveVO
 
     def connect(*args, **kw):
@@ -530,11 +690,22 @@ def main():
                 state['params0'] = fc_check(conn, a.vo_to_fc)   # before GpsReader starts
             state['tx'] = MpSender(conn, a.mp_gcs, a.mp_period_s, a.mp_hold_s)
             state['tx'].start()
+            state['gg'] = Gps1Gyro(conn)                 # real GPS 1 (VO origin) + gyro (yaw bridge)
         return conn
 
     class LiveVOtoMP(LiveVO0):
         def __init__(self, calibs, *args, **kw):
             super().__init__(calibs, *args, **kw)
+            gg = state['gg']
+            if gg is not None:                         # 20261219 fixes, see Gps1Gyro
+                self.start_pos = Gps1Origin(gg)
+                for core in self.core.values():
+                    core._bridge_yaw = (lambda c: lambda out, att: bridge_yaw_gyro(c, gg, out, att))(core)
+                print("VO: origin = real GPS 1 (GPS_RAW_INT) when it has a 3D fix; failed-step yaw bridge = gyro "
+                      "integration (EKF yaw resets / lane switches ignored)")
+            if a.vo_to_fc == 'nav' and self.origin_reset_alt <= 0:
+                print("WARNING: --vo-to-fc nav needs the take-off origin reset (--origin-reset-alt > 0): "
+                      "navigation will NEVER switch to the VO")
             if a.mp_cam in calibs and state['tx'] is not None:
                 print(f"Mission Planner: VO of CAM{a.mp_cam} -> system {state['tx'].mav.srcSystem} component "
                       f"{COMPANION_ID}, to GCS {a.mp_gcs} (display only)")
@@ -548,11 +719,16 @@ def main():
                     state['fc'] = FcGpsSender(state['conn'], a.vo_to_fc, a.fc_rate, a.fc_lag_s, a.fc_timeout_s,
                                               a.fc_hacc0, a.fc_hacc_per_m, a.fc_hacc_fill, a.fc_sats,
                                               a.fc_nav_after, params0=state['params0'], log_path=log, vel=a.fc_vel,
-                                              sacc=a.fc_sacc)
+                                              sacc=a.fc_sacc, renav=a.fc_renav,
+                                              wait_anchor=not a.fc_nav_before_anchor)
                     state['fc'].start()
                     print(f"FC: VO of CAM{a.mp_cam} -> Pixhawk GPS 2 (GPS_INPUT, {a.fc_rate:g} Hz), mode "
                           f"{a.vo_to_fc}" + (f": navigation switches to the VO after take-off + {a.fc_nav_after} "
-                                             f"good steps" if a.vo_to_fc == 'nav' else ": standby GPS"))
+                                             f"good steps"
+                                             + ("" if a.fc_nav_before_anchor else " + heading anchor lock")
+                                             + ("; after a VO loss it is taken again" if a.fc_renav
+                                                else "; after a VO loss GPS 1 for the rest of the run")
+                                             if a.vo_to_fc == 'nav' else ": standby GPS"))
                 else:
                     print(f"WARNING: --vo-to-fc {a.vo_to_fc}: nothing is sent to the flight controller (no VO on "
                           f"CAM{a.mp_cam}, or no Pixhawk)")
@@ -569,7 +745,8 @@ def main():
                 state['tx'].update(lat, lon)
             if state['fc'] is not None and kv.get('t_shot') is not None:
                 state['fc'].update(lat, lon, kv.get('alt_msl'), kv['t_shot'], kv.get('rel_alt'),
-                                   good=bool(kv.get('vo_ok')) and not reset, filled=filled, reset=reset or first)
+                                   good=bool(kv.get('vo_ok')) and not reset, filled=filled, reset=reset or first,
+                                   takeoff=reset, anchor_locked=kv.get('anchor_locked'))
 
     P.connect_pixhawk, P.LiveVO = connect, LiveVOtoMP
     try:

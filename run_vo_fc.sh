@@ -6,8 +6,10 @@
 #            + NEW --vo-to-fc off|gps2|nav: the VO position also sent to the Pixhawk as GPS 2 (GPS_INPUT)
 #                off   (default) display only, as the old program
 #                gps2  standby GPS: the Pixhawk keeps its real GPS and switches to VO only if that loses its fix
-#                nav   after take-off + 5 good VO steps the program sets GPS_AUTO_SWITCH 0, GPS_PRIMARY 1: the
-#                      drone navigates on the VO; VO lost -> GPS_PRIMARY 0; old values back at the end
+#                nav   after take-off (>= 2 m) + 5 good VO steps + heading anchor locked the program sets
+#                      GPS_AUTO_SWITCH 0, GPS_PRIMARY 1: the drone navigates on the VO; VO lost -> GPS_PRIMARY 0
+#                      and GPS 1 for the rest of the run (--fc-renav: take the VO again); old values back at the end
+#                      (20261219 fixes: VO origin = real GPS 1, failed-step yaw bridge = gyro)
 #              Pixhawk: GPS2_TYPE 14 (reboot), EK3_SRC1_POSXY 3, EK3_SRC1_VELXY 3, EK3_SRC1_POSZ 1.
 #              Try it in SITL first (sitl_vo_fc.py). START THE PROGRAM BEFORE ARMING (GPS 2 must be present).
 # VO settings: heading from the images (anchored once to the compass over 20 horizontal steps), mount yaw
