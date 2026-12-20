@@ -35,6 +35,7 @@ python -u sitl_vo_fc_AI.py --track $T --out sitl_vo_fc_review1219b/<資料夾> -
 | v3_fb_dropwrite_nolua | `--drop-param-fallback-s 12` |
 | v3_fb_dropwrite_lua | `--drop-param-fallback-s 12 --fc-lua vo_failsafe.lua` |
 | v3_fb_dropreply | `--drop-reply-fallback-s 12` |
+| sortie1_gps2 | `--mode gps2 --keep-gps1 --gps1-ref --param GPS_AUTO_SWITCH 0 --param GPS_PRIMARY 0`（飛行測試程序的架次 1：飛控全程用 GPS1，EKF 與 GPS1 平均差 0.24 m、與 VO 1.20 m；harness 的檢查名稱是照 nav 取的） |
 
 `old_runs/`：先前的 3 組 fallback-drop 執行。當時有時序競爭，一筆也沒有丟到，所以不算數。
 
