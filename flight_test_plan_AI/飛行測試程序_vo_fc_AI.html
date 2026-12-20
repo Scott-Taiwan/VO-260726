@@ -1,0 +1,182 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>VO 導航飛行測試程序（vo_fc_AI 版）</title>
+<style>
+@page { size: A4; margin: 14mm; }
+body { font-family: 'Microsoft JhengHei', 'Segoe UI', sans-serif; font-size: 10pt; color: #222; line-height: 1.5; }
+h1 { font-size: 18pt; color: #1F3A5F; margin: 0 0 2px 0; }
+h2 { page-break-after: avoid; font-size: 12.5pt; color: #1F3A5F; border-bottom: 2px solid #1F3A5F; padding-bottom: 2px; margin: 14px 0 6px 0; }
+h3 { page-break-after: avoid; font-size: 11pt; color: #1F3A5F; margin: 10px 0 4px 0; }
+.sub { color: #555; margin-bottom: 8px; }
+table { page-break-inside: avoid; border-collapse: collapse; width: 100%; font-size: 9pt; margin: 4px 0 6px 0; }
+th { background: #1F3A5F; color: white; padding: 4px 5px; text-align: left; font-weight: 600; }
+td { border-bottom: 1px solid #ddd; padding: 3px 5px; vertical-align: top; }
+.box { background: #F3F6FA; border-left: 4px solid #1F3A5F; padding: 6px 10px; margin: 6px 0; }
+.warn { background: #FDECEA; border-left: 4px solid #C0392B; padding: 6px 10px; margin: 6px 0; }
+.note { background: #FFF8E1; border-left: 4px solid #E0A800; padding: 5px 10px; margin: 6px 0; font-size: 9.5pt; }
+code { font-family: Consolas, monospace; font-size: 8.8pt; background: #f2f2f2; padding: 0 3px; }
+pre { font-family: Consolas, monospace; font-size: 9pt; background: #f2f2f2; padding: 6px 10px; margin: 4px 0 6px 0; page-break-inside: avoid; white-space: pre-wrap; }
+ul, ol { margin: 3px 0; padding-left: 18px; } li { margin: 3px 0; }
+.facts td { border: none; padding: 1px 8px 1px 0; } .facts td:first-child { color: #555; width: 18%; }
+.pb { page-break-before: always; }
+td.ck { width: 4%; font-size: 12pt; color: #888; text-align: center; }
+td.k { white-space: nowrap; }
+</style></head><body>
+
+<h1>VO 導航飛行測試程序（vo_fc_AI 版）</h1>
+<div class=sub>下次飛行測試用：飛前檢查、程式呼叫方式、飛行中預期的訊息、異常處理、飛後資料收集</div>
+<table class=facts>
+<tr><td>程式版本</td><td>GitHub <code>Scott-Taiwan/VO-260726</code> main，commit <code>d105e0b</code>（vo_fc_AI.py SHA-256 前 12 碼 <code>1157E0345D1E</code>）</td></tr>
+<tr><td>程式</td><td><code>run_vo_fc_AI.sh → vo_fc_AI.py → vo_cap_AI.py → vo_core_AI.py</code>；Pixhawk 端 <code>vo_failsafe.lua</code>。舊版 <code>run_vo_fc.sh</code> 等都沒有改，仍可使用</td></tr>
+<tr><td>機體</td><td>HEXA/X、Pixhawk 6C、ArduCopter 4.6.3、Jetson Orin Nano（CAM1 做 VO）、GPS1 u-blox、GPS2 = VO（MAVLink GPS_INPUT）</td></tr>
+<tr><td>航線</td><td><code>mission_plans/vo_anchor_1loop.waypoints</code>（第 1 圈 GPS1 錨定，第 2 圈 VO，空中約 6.2 分鐘）</td></tr>
+<tr><td>詳細說明</td><td><code>README_vo_fc_AI.md</code>、<code>mission_plans/README.md</code>、<code>review_1219/Claude_修改及驗證結果_20261219b.md</code></td></tr>
+</table>
+
+<div class=warn><b>這一版第一次實飛。</b>它只通過離線測試和 SITL 模擬，ChatGPT 的程式複查也只涵蓋這些情境，<b>沒有實機放行結論</b>。
+這是測試飛行：GPS1 全程保持開啟；任何時候覺得不對，就用遙控器切 <b>ALT_HOLD</b> 手動接手。</div>
+
+<div class=box><b>建議分兩個架次</b>
+<table>
+<tr><th style="width:12%">架次</th><th style="width:30%">程式模式</th><th>目的</th></tr>
+<tr><td><b>1（先飛）</b></td><td><code>--vo-to-fc gps2</code></td><td>新程式在真機上完整跑一次（相機、VO、步進閘門、GPS1 可信度、送 GPS2），但<b>飛控完全不用 VO</b>：起飛前手動設 <code>GPS_AUTO_SWITCH 0</code>、<code>GPS_PRIMARY 0</code>，飛控永遠只用 GPS1。風險和平常只靠 GPS 飛一樣（GPS1 在空中失效時沒有備援，由 EKF failsafe 處理）</td></tr>
+<tr><td><b>2</b></td><td><code>--vo-to-fc nav</code></td><td>架次 1 的紀錄沒有問題之後才飛。錨定後飛控改用 VO 導航；VO 不可靠時程式自動切回 GPS1</td></tr>
+</table>
+<b>為什麼架次 1 要手動關掉自動選擇：</b>gps2 模式不改飛控參數。如果保持 <code>GPS_AUTO_SWITCH 1</code>，Pixhawk 先比定位等級：GPS1 失去 3D 定位（空中，或程式啟動時 GPS1 還沒定位好），飛控就會<b>自己改用還沒驗證的 VO</b>，在地面也一樣（SITL 驗證過）。設成 0 就不會發生。</div>
+
+<h2>1. 出發前準備</h2>
+<table>
+<tr><th style="width:4%">✓</th><th style="width:26%">項目</th><th>做法與判斷</th></tr>
+<tr><td class=ck>☐</td><td>Jetson 程式更新</td><td>在 Jetson 的 <code>gpsless_VO_image</code> 執行 <code>git pull</code>（或複製 <code>run_vo_fc_AI.sh</code>、<code>vo_fc_AI.py</code>、<code>vo_cap_AI.py</code>、<code>vo_core_AI.py</code>）。<br>確認：<code>git log --oneline -1</code> 是 <code>d105e0b</code> 或更新；<code>./run_vo_fc_AI.sh help</code> 能列出參數</td></tr>
+<tr><td class=ck>☐</td><td>相機校正檔</td><td><code>calib_cam1.json</code> 在 <code>gpsless_VO_image/</code> 裡（啟動器找不到會直接報錯）</td></tr>
+<tr><td class=ck>☐</td><td>Jetson 磁碟空間</td><td><code>df -h</code>：兩顆相機各 480 張 PNG，每張約 1–2 MB，<b>每架次至少留 2 GB</b></td></tr>
+<tr><td class=ck>☐</td><td>航線</td><td>Mission Planner「飛行計劃」載入 <code>vo_anchor_1loop.waypoints</code> →「寫入航點」→「讀取航點」確認 13 項。起飛點和 12/19 差很多時，把第 11 項（懸停點）拖到實際起飛點</td></tr>
+<tr><td class=ck>☐</td><td>電池</td><td>飛控、Jetson 都充滿；空中約 6.2 分鐘，加上地面等待</td></tr>
+<tr><td class=ck>☐</td><td>vo_failsafe.lua<br>（架次 2 才需要）</td><td>Pixhawk 6C 有 2 MB flash，一般支援 Lua，但仍要確認參數表找得到 <code>SCR_ENABLE</code>。
+安裝和地面測試 A 的步驟見 <code>README_vo_fc_AI.md</code>「在真的 Pixhawk 上安裝與測試」（地面操作約 5 分鐘）。<br>
+<b>沒裝 Lua 也可以飛架次 2</b>，但 Jetson 當機、斷電、線鬆時，飛機會被 EKF failsafe <b>就地降落</b>，不會自己回到 GPS1</td></tr>
+</table>
+
+<h2>2. 現場飛前檢查（每個架次都做）</h2>
+<h3>2.1 Pixhawk 參數（Mission Planner → 全部參數表 →「重新整理參數」）</h3>
+<table>
+<tr><th style="width:4%">✓</th><th style="width:28%">參數</th><th style="width:14%">應為</th><th>說明</th></tr>
+<tr><td class=ck>☐</td><td><code>GPS2_TYPE</code></td><td>14</td><td>MAVLink GPS。不是 14，nav 模式會被程式拒絕（改完要重開機）</td></tr>
+<tr><td class=ck>☐</td><td><code>EK3_SRC1_POSXY</code> / <code>VELXY</code> / <code>POSZ</code></td><td>3 / 3 / 1</td><td>水平位置、速度用 GPS；高度用氣壓計</td></tr>
+<tr><td class=ck>☐</td><td><code>FS_EKF_ACTION</code></td><td>1</td><td>EKF 失效時降落。<b>不要為了測試關掉</b></td></tr>
+<tr><td class=ck>☐</td><td><code>GPS_PRIMARY</code></td><td>0</td><td>起飛前一定用 GPS1。若是 1，可能是上次程式沒有正常結束；程式啟動時也會自動改正並印 WARNING</td></tr>
+<tr><td class=ck>☐</td><td><code>GPS_AUTO_SWITCH</code></td><td>架次 1：<b>0</b><br>架次 2：1</td><td>架次 1：<b>手動設 0</b>，飛控永遠只用 GPS1（gps2 模式不會幫你還原，飛完要改回 1）。<br>架次 2：保持原始值 1；nav 模式啟動時程式自己改成 0，結束時改回 1</td></tr>
+<tr><td class=ck>☐</td><td><code>WP_YAW_BEHAVIOR</code> / <code>WPNAV_SPEED</code></td><td>0 / 200</td><td>和航線設計相同（錨定需要 ≥ 1 m/s 的水平速度）</td></tr>
+<tr><td class=ck>☐</td><td><code>SCR_ENABLE</code>（有裝 Lua 時）</td><td>1</td><td>開機後 Messages 要有 <code>VOFS: vo_failsafe.lua running</code></td></tr>
+</table>
+
+<h3>2.2 GPS1 狀態</h3>
+<table>
+<tr><td class=ck>☐</td><td>3D fix、<b>至少 6 顆衛星</b>、水平精度 ≤ 5 m，而且已經穩定 10 秒以上。<b>達到之後才啟動程式</b>（第 3 節）：程式一啟動就在地面送出 fix 3 的 VO。</td></tr>
+<tr><td class=ck>☐</td><td>原因：程式只在「起飛那一張照片時 GPS1 可信」才建立可信的 VO 原點。不可信時這一趟<b>不會切到 VO</b>（直到 GPS1 恢復可信、重新取原點），任務照常用 GPS1 飛完，安全但測不到 nav。</td></tr>
+</table>
+
+<h2>3. 程式呼叫方式</h2>
+<p>從筆電 ssh 到 Jetson，進入程式資料夾。啟動時機：<b>GPS1 已經定位穩定（2.2）之後、解鎖（ARM）之前</b>。GPS2 要先出現，解鎖檢查才會通過。</p>
+<pre>cd ~/gpsless_VO_image            # 依 Jetson 上的實際路徑
+
+# 架次 1：送 GPS2 但飛控不用（先手動設 GPS_AUTO_SWITCH 0、GPS_PRIMARY 0）
+./run_vo_fc_AI.sh --vo-to-fc gps2 --shots 480
+
+# 架次 2：錨定後導航切到 VO
+./run_vo_fc_AI.sh --vo-to-fc nav --shots 480
+
+# 其他
+./run_vo_fc_AI.sh status          # 是否在執行、最後幾行 VO 訊息
+./run_vo_fc_AI.sh stop            # 停止（會把 GPS_PRIMARY / GPS_AUTO_SWITCH 還原並確認）
+./run_vo_fc_AI.sh help            # 所有參數</pre>
+<ul>
+<li><code>--shots 480</code>：1loop 航線約 8 分鐘（地面等待也會用掉張數，12/19 起飛前就用掉 94 張）。2loop 航線用 <code>--shots 600</code>。</li>
+<li>終端機只是跟著 log 顯示（<code>tail -f</code>），<b>按 Ctrl+C 只是停止顯示，程式繼續跑</b>。要停止程式用 <code>stop</code>。</li>
+<li>log 檔在 <code>logs/vo_fc_AI_*.log</code>；照片和 CSV 在 <code>photo_obtained/&lt;時間&gt;_vo_camboth/</code>。</li>
+<li>舊版 <code>vo_fc.py</code> 還在跑時，新版會拒絕啟動（避免兩支程式搶同一顆相機）。先 <code>./run_vo_fc.sh stop</code>。</li>
+<li>其他參數（步進閘門、漂移上限、sacc）都用預設值，<b>這次不要改</b>。</li>
+</ul>
+
+<h3>3.1 啟動後 1 分鐘內要看到的訊息</h3>
+<table>
+<tr><th style="width:4%">✓</th><th style="width:46%">log 訊息</th><th>意義／不對時怎麼辦</th></tr>
+<tr><td class=ck>☐</td><td><code>FC: Pixhawk GPS2_TYPE 14, EK3_SRC1_POSXY 3, ...</code></td><td>讀到飛控設定</td></tr>
+<tr><td class=ck>☐</td><td>架次 1：<code>NOTE: FC: GPS_AUTO_SWITCH 0 + GPS_PRIMARY 0: the VO GPS will never be used in gps2 mode.</code></td><td>確認架次 1 的手動設定生效：飛控不會用 VO。<b>沒看到這行就表示參數沒設好</b>，先 <code>stop</code>，改參數再啟動</td></tr>
+<tr><td class=ck>☐</td><td>架次 2：<code>FC: set and confirmed: GPS_AUTO_SWITCH 0, GPS_PRIMARY 0</code></td><td>nav 模式一開始就關掉自動選擇並鎖在 GPS1，這是正常的</td></tr>
+<tr><td class=ck>☐</td><td><code>VO cam1 shot N: position reference = real GPS 1 (trusted)</code></td><td>GPS1 可信。若是 <code>EKF (...)</code>，括號內是原因（衛星太少、精度差、剛跳動、剛恢復），等 GPS1 穩定再起飛</td></tr>
+<tr><td class=ck>☐</td><td><code>FC: GPS_INPUT #N fix 3 ...  Pixhawk on GPS1</code></td><td>GPS2 正在送；飛控用 GPS1</td></tr>
+<tr><td class=ck>☐</td><td>不應出現 <code>ERROR: FC: nav REFUSED</code></td><td>出現就是 2.1 的參數不對或讀不到：<code>stop</code>，改參數，重新啟動。拒絕時程式仍拍照、算 VO，只是不送任何東西給飛控</td></tr>
+</table>
+
+<h2>4. 飛行步驟與預期（架次 2，nav）</h2>
+<p>架次 1（gps2，<code>GPS_AUTO_SWITCH 0</code>）飛同一條航線、同樣的步驟，但不會有切換到 VO 的訊息，Mission Planner 上的飛機位置一直是 GPS1。</p>
+<table>
+<tr><th style="width:26%">步驟</th><th>log 預期</th></tr>
+<tr><td>LOITER 解鎖，手動起飛到 3–5 m</td><td><code>VO cam1 shot N: VO origin = GPS 1 position</code>（起飛原點）。<b>地面不會切到 VO</b></td></tr>
+<tr><td>切 <b>AUTO</b>，爬升到 50 m</td><td><code>FC: VO ready, navigation waits for the heading anchor lock (on GPS 1 until then)</code></td></tr>
+<tr><td>飛往 WP1，約 20–25 s（離起飛點約 44 m）</td><td><code>heading anchor LOCKED at shot N</code> → <code>FC: NAV REQUEST -&gt; VO (GPS_PRIMARY 1, ...)</code> → <code>FC: GPS_PRIMARY = 1 confirmed by the Pixhawk</code>。<br>
+Mission Planner 上位置可能小跳 1–2 m。VO 失敗張數多時錨定會延後，可能到 WP1 之後，沒有關係</td></tr>
+<tr><td>第 1 圈剩下的部分與第 2 圈</td><td>在 VO 上導航。航線形狀應和 GPS1 一致；Messages 不應出現 <code>GPS Glitch</code>、<code>EKF variance</code></td></tr>
+<tr><td>可能發生：自動回切</td><td><code>FC: NAV REQUEST -&gt; GPS 1 (...): &lt;原因&gt;</code>，接著 <code>VO navigation stays OFF for the rest of this run</code>。原因可能是：
+<ul><li><code>VO lost</code>：VO 沒有新位置或沒有真實步進</li>
+<li><code>VO X m from the trusted GPS 1 for 3 photos</code>：VO 漂離 GPS1 超過上限（5 m + 路徑 3%）</li>
+<li><code>GPS_INPUT not sent</code>、<code>sent position inconsistent</code></li></ul>
+<b>這是設計好的安全行為</b>，任務繼續用 GPS1 飛完。用 12/19 的照片重播時，接管約 8 秒後就因漂移回切</td></tr>
+<tr><td>回起飛點上空懸停 30 s</td><td>（可選）若有第二個人操作 ssh：在懸停時執行 <code>./run_vo_fc_AI.sh stop</code>，讓切回 GPS1 的位置跳動發生在 50 m 高空，而不是降落途中</td></tr>
+<tr><td>LAND</td><td>低於約 5 m 時 VO 會失敗，約 2.5 s 後程式自動切回 GPS1：<code>NAV REQUEST -&gt; GPS 1 ... VO lost</code> → <code>Pixhawk CONFIRMED back on GPS 1</code></td></tr>
+</table>
+<div class=note>一直沒有切到 VO（錨定沒完成、起飛原點不可信、VO 一直不一致）時，程式整趟留在 GPS1，任務照常飛完，這是安全的。飛完看 log 的 <code>FC: VO ready, but ...</code> 訊息說明原因。</div>
+
+<h2>5. 異常處理</h2>
+<div class=warn>
+<b>第一反應一律是：遙控器切 ALT_HOLD，手動飛回。</b>ALT_HOLD 不需要任何定位來源。
+<ul>
+<li><b>不要切 LOITER 或 RTL</b>：nav 狀態下它們仍然用 VO 定位。</li>
+<li>不要把「在 Mission Planner 改 <code>GPS_PRIMARY</code>」當成飛行中的處置：操控時來不及，切回 GPS1 交給程式和 Lua 自動處理。</li>
+</ul></div>
+<table>
+<tr><th style="width:30%">狀況</th><th>會發生什麼／怎麼做</th></tr>
+<tr><td>飛機位置漂移、路線明顯不對</td><td>切 ALT_HOLD 手動接手，飛回降落</td></tr>
+<tr><td><code>EKF Failsafe: changed to LAND Mode</code></td><td>切 ALT_HOLD 接手（12/19 時 failsafe 1 秒後解除，但模式會停在 LAND）</td></tr>
+<tr><td>Jetson 當機、斷電、線鬆（nav 中）</td><td><b>有 Lua</b>：約 1.5 秒出現 <code>VOFS: GPS2 timeout -&gt; GPS_PRIMARY 0</code>，自動回到 GPS1，模式不變（SITL 驗證過）。<br>
+<b>沒有 Lua</b>：GPS2 沒資料 → EKF failsafe → 就地降落；切 ALT_HOLD 接手</td></tr>
+<tr><td><code>VOFS: GPS2 lost, GPS1 not usable</code></td><td>兩個 GPS 都不能用：切 ALT_HOLD，手動降落</td></tr>
+</table>
+
+<h2>6. 飛完</h2>
+<table>
+<tr><th style="width:4%">✓</th><th style="width:28%">項目</th><th>做法</th></tr>
+<tr><td class=ck>☐</td><td>結束程式</td><td>拍完張數程式會自己結束；或 <code>./run_vo_fc_AI.sh stop</code>。架次 2（nav）的 log 最後應有 <code>FC: ...: putting back GPS_PRIMARY 0, GPS_AUTO_SWITCH 1</code> 和 <code>FC: confirmed GPS_PRIMARY 0, GPS_AUTO_SWITCH 1</code>；出現 <code>WARNING: FC: NOT confirmed</code> 就手動檢查。架次 1（gps2）不改參數，所以沒有這兩行</td></tr>
+<tr><td class=ck>☐</td><td>參數</td><td>全部參數表「重新整理參數」：<code>GPS_PRIMARY 0</code>、<code>GPS_AUTO_SWITCH 1</code>。不對就改回再「寫入參數」。<b>架次 1 飛完一定要把 <code>GPS_AUTO_SWITCH</code> 改回 1</b>（它是你手動改的，程式不會還原）</td></tr>
+<tr><td class=ck>☐</td><td>Jetson 資料</td><td><code>photo_obtained/&lt;時間&gt;_vo_camboth/</code>（照片、<code>vo_log.csv</code>、<code>vo_fc_log.csv</code>、<code>photo_log.csv</code>）和 <code>logs/vo_fc_AI_*.log</code>。<b>照片檔名不要改</b></td></tr>
+<tr><td class=ck>☐</td><td>Pixhawk log</td><td>USB 下載這次的 .BIN</td></tr>
+<tr><td class=ck>☐</td><td>記錄</td><td>每架次的時間、模式、有沒有裝 Lua、風況、任何手動接手的時間點</td></tr>
+</table>
+
+<h3>6.1 飛完可以先看的欄位</h3>
+<table>
+<tr><th style="width:30%">檔案／欄位</th><th>看什麼</th></tr>
+<tr><td><code>vo_fc_log.csv</code>：<code>nav_on</code>、<code>fc_primary</code>、<code>fc_actual</code></td><td>何時接管、何時回切；<code>fc_actual</code> 有值表示收到 Lua 回報的實際 GPS</td></tr>
+<tr><td><code>vo_fc_log.csv</code>：<code>drift_m</code>、<code>drift_lim_m</code>、<code>gps1_state</code></td><td>VO 與可信 GPS1 的差距和上限；GPS1 當時是否可信</td></tr>
+<tr><td><code>vo_fc_log.csv</code>：<code>n_reject</code>、<code>last_reject</code></td><td>被步進閘門拒收的次數與原因</td></tr>
+<tr><td><code>vo_log.csv</code>：<code>reason</code>、<code>cum_err_m</code></td><td>每張照片 VO 成功或失敗的原因；累積誤差（和真實 GPS1 比）</td></tr>
+</table>
+<p>離線重播（在筆電或 Jetson 上，用新程式路徑重算這次飛行，不改照片檔名）：</p>
+<pre>./run_vo_fc_AI.sh replay photo_obtained/&lt;時間&gt;_vo_camboth --bin &lt;這次的 .BIN&gt; --out &lt;輸出資料夾&gt;
+./run_vo_fc_AI.sh plot photo_obtained/&lt;時間&gt;_vo_camboth      # GPS 與 VO 航線圖</pre>
+
+<h2>7. 何時停止當天的 nav 測試</h2>
+<ul>
+<li>出現 EKF failsafe、需要手動接手，或任何沒有預期到的行為：<b>當天不再飛 nav</b>，帶資料回來分析。</li>
+<li>飛架次 2 之前，確認 <code>GPS_AUTO_SWITCH</code> 已經改回 1。</li>
+<li>架次 1（gps2）的 log 有 <code>ERROR</code>、程式中途結束，或 <code>position reference</code> 一直不是 GPS1：先不要飛架次 2。</li>
+<li>只有自動回切（第 4 節的 <code>NAV REQUEST -&gt; GPS 1</code>）而飛行正常：屬於預期行為，可以依電池和時間決定是否再飛一次。</li>
+</ul>
+
+<h2>附錄：已知限制</h2>
+<ul>
+<li>程式<b>無法辨識 GPS1 被欺騙</b>（位置和速度一起偏移）；漂移監測會相信 GPS1。</li>
+<li>沒有裝 Lua 時，Jetson 失效或回切指令丟失會造成就地降落。</li>
+<li>步進閘門、漂移上限等門檻只用 12/13A、12/19 兩次飛行和 SITL 定出來，需要更多實飛資料確認。</li>
+<li>Lua 在真實 Pixhawk 上、Jetson 斷線後的實際回切，都還沒有實機驗證。</li>
+</ul>
+</body></html>
